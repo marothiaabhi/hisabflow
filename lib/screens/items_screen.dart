@@ -43,6 +43,7 @@ class _ItemsScreenState extends State<ItemsScreen> {
         ],
       ),
       floatingActionButton: FloatingActionButton.extended(
+        heroTag: 'fab_items',
         onPressed: () => _openItemSheet(context, store),
         icon: const Icon(Icons.add_rounded),
         label: Text(s.addItem),
@@ -128,14 +129,15 @@ class _ItemsScreenState extends State<ItemsScreen> {
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Row(
+                                  Wrap(
+                                    spacing: 6,
+                                    runSpacing: 4,
                                     children: [
                                       InfoPill(
                                         text: it.category.label(s.isHi),
                                         color: AppColors.primary,
                                         bgColor: AppColors.primaryLight,
                                       ),
-                                      const SizedBox(width: 6),
                                       InfoPill(
                                         text: 'SAC/HSN ${it.hsnSac}',
                                       ),

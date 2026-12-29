@@ -30,6 +30,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
     return Scaffold(
       appBar: AppBar(title: Text(s.expensesTitle)),
       floatingActionButton: FloatingActionButton.extended(
+        heroTag: 'fab_expenses',
         onPressed: () => _openExpenseSheet(context, store),
         icon: const Icon(Icons.add_rounded),
         label: Text(s.addExpense),

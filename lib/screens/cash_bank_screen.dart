@@ -31,6 +31,7 @@ class CashBankScreen extends StatelessWidget {
         ],
       ),
       floatingActionButton: FloatingActionButton.extended(
+        heroTag: 'fab_cash_bank',
         onPressed: () => _showTransferSheet(context, store),
         icon: const Icon(Icons.swap_horiz_rounded),
         label: Text(s.t('Transfer', 'ट्रांसफ़र')),

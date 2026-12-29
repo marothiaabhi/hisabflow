@@ -48,6 +48,7 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
         ],
       ),
       floatingActionButton: FloatingActionButton.extended(
+        heroTag: 'fab_invoices',
         onPressed: () => _openCreatePicker(context, s),
         icon: const Icon(Icons.add_rounded),
         label: Text(s.createBill),
@@ -156,25 +157,32 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Row(
+                                  crossAxisAlignment: CrossAxisAlignment.center,
                                   children: [
-                                    InfoPill(
-                                      text: inv.docType.label(isHi),
-                                      color: inv.docType.isPurchaseLike
-                                          ? AppColors.danger
-                                          : AppColors.primary,
-                                      bgColor: inv.docType.isPurchaseLike
-                                          ? AppColors.dangerLight
-                                          : AppColors.primaryLight,
-                                    ),
-                                    if (inv.isExportLut) ...[
-                                      const SizedBox(width: 6),
-                                      const InfoPill(
-                                        text: 'LUT EXPORT',
-                                        color: AppColors.accent,
-                                        bgColor: AppColors.accentLight,
+                                    Expanded(
+                                      child: Wrap(
+                                        spacing: 6,
+                                        runSpacing: 4,
+                                        children: [
+                                          InfoPill(
+                                            text: inv.docType.label(isHi),
+                                            color: inv.docType.isPurchaseLike
+                                                ? AppColors.danger
+                                                : AppColors.primary,
+                                            bgColor: inv.docType.isPurchaseLike
+                                                ? AppColors.dangerLight
+                                                : AppColors.primaryLight,
+                                          ),
+                                          if (inv.isExportLut)
+                                            const InfoPill(
+                                              text: 'LUT EXPORT',
+                                              color: AppColors.accent,
+                                              bgColor: AppColors.accentLight,
+                                            ),
+                                        ],
                                       ),
-                                    ],
-                                    const Spacer(),
+                                    ),
+                                    const SizedBox(width: 6),
                                     StatusBadge(status: st, s: s),
                                   ],
                                 ),
@@ -240,27 +248,35 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
                                 const SizedBox(height: 8),
                                 const Divider(height: 1),
                                 const SizedBox(height: 7),
-                                Row(
+                                Wrap(
+                                  spacing: 8,
+                                  runSpacing: 4,
+                                  alignment: WrapAlignment.spaceBetween,
+                                  crossAxisAlignment: WrapCrossAlignment.center,
                                   children: [
-                                    Text(
-                                      Fmt.date(inv.issueDate),
-                                      style: const TextStyle(
-                                        fontSize: 11.5,
-                                        color: AppColors.textSecondary,
-                                      ),
-                                    ),
-                                    if (inv.tdsAmount > 0) ...[
-                                      const SizedBox(width: 8),
-                                      Text(
-                                        'TDS ${inv.tdsSection.rate.toStringAsFixed(0)}%',
-                                        style: const TextStyle(
-                                          fontSize: 11,
-                                          fontWeight: FontWeight.w600,
-                                          color: AppColors.info,
+                                    Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Text(
+                                          Fmt.date(inv.issueDate),
+                                          style: const TextStyle(
+                                            fontSize: 11.5,
+                                            color: AppColors.textSecondary,
+                                          ),
                                         ),
-                                      ),
-                                    ],
-                                    const Spacer(),
+                                        if (inv.tdsAmount > 0) ...[
+                                          const SizedBox(width: 8),
+                                          Text(
+                                            'TDS ${inv.tdsSection.rate.toStringAsFixed(0)}%',
+                                            style: const TextStyle(
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.w600,
+                                              color: AppColors.info,
+                                            ),
+                                          ),
+                                        ],
+                                      ],
+                                    ),
                                     if ((inv.docType.affectsReceivables ||
                                             inv.docType.affectsPayables) &&
                                         !inv.isCancelled &&

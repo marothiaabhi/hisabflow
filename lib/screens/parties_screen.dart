@@ -44,6 +44,7 @@ class _PartiesScreenState extends State<PartiesScreen> {
         ],
       ),
       floatingActionButton: FloatingActionButton.extended(
+        heroTag: 'fab_parties',
         onPressed: () => showPartyEditorSheet(context, store),
         icon: const Icon(Icons.person_add_alt_1_rounded),
         label: Text(s.addParty),

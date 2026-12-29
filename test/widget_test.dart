@@ -86,4 +86,65 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('हिसाबफ़्लो'), findsOneWidget);
   });
+
+  testWidgets('All main tabs and More modules open cleanly on Android phone size',
+      (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 2.625;
+    addTearDown(() => tester.view.resetPhysicalSize());
+
+    await tester.pumpWidget(const HisabFlowApp());
+    await tester.pumpAndSettle();
+
+    // Bills tab
+    await tester.tap(find.text('Bills'));
+    await tester.pumpAndSettle();
+    expect(find.text('Bills & Invoices'), findsOneWidget);
+
+    // Parties tab
+    await tester.tap(find.text('Parties'));
+    await tester.pumpAndSettle();
+    expect(find.text('Clients & Vendors'), findsOneWidget);
+
+    // Services tab
+    await tester.tap(find.text('Services'));
+    await tester.pumpAndSettle();
+    expect(find.text('Services & Assets'), findsOneWidget);
+
+    // More tab & sub-screens
+    await tester.tap(find.text('More'));
+    await tester.pumpAndSettle();
+    expect(find.text('Accounting & Tools'), findsOneWidget);
+
+    // Expenses
+    await tester.tap(find.text('Expenses'));
+    await tester.pumpAndSettle();
+    expect(find.text('GST ITC Claimable'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+
+    // Cash & Bank
+    await tester.tap(find.text('Cash & Bank'));
+    await tester.pumpAndSettle();
+    expect(find.text('HDFC Current A/C'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+
+    // Reports
+    await tester.tap(find.text('Business & GST Reports'));
+    await tester.pumpAndSettle();
+    expect(find.text('Profit & Loss Summary'), findsOneWidget);
+    await tester.tap(find.text('GSTR-1 / 3B'));
+    await tester.pumpAndSettle();
+    expect(find.text('GSTR-3B Summary'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+
+    // Settings
+    await tester.drag(find.byType(ListView).last, const Offset(0, -300));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Settings & Firm Profile'));
+    await tester.pumpAndSettle();
+    expect(find.text('Firm & GST Details'), findsOneWidget);
+  });
 }

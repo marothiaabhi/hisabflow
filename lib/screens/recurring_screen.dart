@@ -18,6 +18,7 @@ class RecurringScreen extends StatelessWidget {
     return Scaffold(
       appBar: AppBar(title: Text(s.recurringTitle)),
       floatingActionButton: FloatingActionButton.extended(
+        heroTag: 'fab_recurring',
         onPressed: () => _openAddSheet(context, store),
         icon: const Icon(Icons.add_rounded),
         label: Text(s.newRetainer),
