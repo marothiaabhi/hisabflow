@@ -3,6 +3,7 @@ import 'package:intl/intl.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import '../models/models.dart';
+import '../state/app_store.dart';
 import '../widgets/common_widgets.dart';
 
 class PdfService {
@@ -490,10 +491,23 @@ class PdfService {
               ),
             ],
           ),
-          pw.SizedBox(height: 14),
+          pw.SizedBox(height: 12),
+          pw.Container(
+            width: double.infinity,
+            padding: const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+            decoration: pw.BoxDecoration(
+              color: PdfColors.grey100,
+              borderRadius: pw.BorderRadius.circular(4),
+            ),
+            child: pw.Text(
+              'Amount in Words: ${GstHelper.amountInWords(invoice.netPayable, currency: invoice.currency)}',
+              style: pw.TextStyle(fontSize: 8, fontWeight: pw.FontWeight.bold, color: PdfColors.grey800),
+            ),
+          ),
+          pw.SizedBox(height: 10),
           pw.Center(
             child: pw.Text(
-              'Generated with HisabFlow — Smart GST Billing for IT Firms',
+              'Generated offline with HisabFlow v2.0.0',
               style: const pw.TextStyle(fontSize: 7, color: PdfColors.grey500),
             ),
           ),

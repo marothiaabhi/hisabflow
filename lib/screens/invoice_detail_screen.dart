@@ -471,6 +471,24 @@ class _InvoiceDetailScreenState extends State<InvoiceDetailScreen> {
                         _row(s.balanceDue, Fmt.inr(bal),
                             bold: true, color: AppColors.danger),
                       ],
+                      const SizedBox(height: 8),
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 10, vertical: 6),
+                        decoration: BoxDecoration(
+                          color: AppColors.primaryLight.withValues(alpha: 0.6),
+                          borderRadius: BorderRadius.circular(7),
+                        ),
+                        child: Text(
+                          '${s.t('In Words', 'शब्दों में')}: ${GstHelper.amountInWords(inv.netPayable, currency: inv.currency)}',
+                          style: const TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.primaryDark,
+                          ),
+                        ),
+                      ),
 
                       // Live UPI QR Payment Block
                       if (store.profile.upiId.isNotEmpty &&

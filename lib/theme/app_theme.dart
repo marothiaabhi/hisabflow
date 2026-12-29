@@ -39,10 +39,8 @@ class AppColors {
 
 class AppTheme {
   static ThemeData light({bool isHindi = false}) {
-    final fontStyle = isHindi
-        ? GoogleFonts.notoSansDevanagari()
-        : GoogleFonts.plusJakartaSans();
-    final family = fontStyle.fontFamily;
+    // 100% offline: never attempt runtime font downloads over HTTP
+    GoogleFonts.config.allowRuntimeFetching = false;
 
     final colorScheme = ColorScheme.fromSeed(
       seedColor: AppColors.primary,
@@ -53,12 +51,18 @@ class AppTheme {
       brightness: Brightness.light,
     );
 
+    const fontFallback = <String>[
+      'Noto Sans Devanagari',
+      'Roboto',
+      'sans-serif',
+    ];
+
     return ThemeData(
       useMaterial3: true,
       colorScheme: colorScheme,
-      fontFamily: family,
+      fontFamilyFallback: fontFallback,
       scaffoldBackgroundColor: AppColors.background,
-      appBarTheme: AppBarTheme(
+      appBarTheme: const AppBarTheme(
         backgroundColor: AppColors.surface,
         foregroundColor: AppColors.textPrimary,
         elevation: 0,
@@ -66,10 +70,10 @@ class AppTheme {
         surfaceTintColor: Colors.transparent,
         centerTitle: false,
         titleTextStyle: TextStyle(
-          fontFamily: family,
           fontSize: 19,
           fontWeight: FontWeight.w700,
           color: AppColors.textPrimary,
+          fontFamilyFallback: fontFallback,
         ),
       ),
       cardTheme: CardThemeData(
@@ -111,7 +115,7 @@ class AppTheme {
           elevation: 0,
           padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 13),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-          textStyle: TextStyle(fontFamily: family, fontWeight: FontWeight.w600, fontSize: 14),
+          textStyle: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
@@ -120,7 +124,7 @@ class AppTheme {
           side: const BorderSide(color: AppColors.border),
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-          textStyle: TextStyle(fontFamily: family, fontWeight: FontWeight.w600, fontSize: 13.5),
+          textStyle: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5),
         ),
       ),
       filledButtonTheme: FilledButtonThemeData(
@@ -129,7 +133,7 @@ class AppTheme {
           foregroundColor: Colors.white,
           padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 13),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-          textStyle: TextStyle(fontFamily: family, fontWeight: FontWeight.w600, fontSize: 14),
+          textStyle: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
         ),
       ),
       floatingActionButtonTheme: const FloatingActionButtonThemeData(
@@ -148,7 +152,7 @@ class AppTheme {
         checkmarkColor: AppColors.primary,
         side: const BorderSide(color: AppColors.border),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        labelStyle: TextStyle(fontFamily: family, fontSize: 12.5, fontWeight: FontWeight.w500),
+        labelStyle: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w500),
       ),
       navigationBarTheme: NavigationBarThemeData(
         backgroundColor: AppColors.surface,
@@ -157,18 +161,18 @@ class AppTheme {
         surfaceTintColor: Colors.transparent,
         labelTextStyle: WidgetStateProperty.resolveWith((states) {
           if (states.contains(WidgetState.selected)) {
-            return TextStyle(
-              fontFamily: family,
+            return const TextStyle(
               fontSize: 11.5,
               fontWeight: FontWeight.w700,
               color: AppColors.primary,
+              fontFamilyFallback: fontFallback,
             );
           }
-          return TextStyle(
-            fontFamily: family,
+          return const TextStyle(
             fontSize: 11.5,
             fontWeight: FontWeight.w500,
             color: AppColors.textSecondary,
+            fontFamilyFallback: fontFallback,
           );
         }),
         iconTheme: WidgetStateProperty.resolveWith((states) {

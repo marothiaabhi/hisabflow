@@ -443,87 +443,128 @@ class DashboardScreen extends StatelessWidget {
                         _legendDot(const Color(0xFFF59E0B), s.t('Exp', 'खर्च')),
                       ],
                     ),
-                    const SizedBox(height: 18),
-                    SizedBox(
-                      height: 180,
-                      child: BarChart(
-                        BarChartData(
-                          alignment: BarChartAlignment.spaceAround,
-                          gridData: FlGridData(
-                            show: true,
-                            drawVerticalLine: false,
-                            getDrawingHorizontalLine: (_) => const FlLine(
-                              color: AppColors.divider,
-                              strokeWidth: 1,
-                            ),
-                          ),
-                          borderData: FlBorderData(show: false),
-                          titlesData: FlTitlesData(
-                            topTitles: const AxisTitles(
-                                sideTitles: SideTitles(showTitles: false)),
-                            rightTitles: const AxisTitles(
-                                sideTitles: SideTitles(showTitles: false)),
-                            leftTitles: AxisTitles(
-                              sideTitles: SideTitles(
-                                showTitles: true,
-                                reservedSize: 44,
-                                getTitlesWidget: (v, _) => Text(
-                                  v == 0 ? '0' : '${(v / 1000).round()}K',
-                                  style: const TextStyle(
-                                    fontSize: 10,
-                                    color: AppColors.textMuted,
-                                  ),
-                                ),
+                    const SizedBox(height: 16),
+                    if (!store.hasAnyChartData)
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.symmetric(vertical: 28),
+                        decoration: BoxDecoration(
+                          color: AppColors.surfaceMuted,
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Column(
+                          children: [
+                            const Icon(Icons.insert_chart_outlined_rounded,
+                                size: 32, color: AppColors.textMuted),
+                            const SizedBox(height: 6),
+                            Text(
+                              s.t('No transactions yet — chart updates live',
+                                  'अभी कोई एंट्री नहीं — बिल बनते ही चार्ट दिखेगा'),
+                              style: const TextStyle(
+                                fontSize: 12.5,
+                                color: AppColors.textSecondary,
+                                fontWeight: FontWeight.w600,
                               ),
                             ),
-                            bottomTitles: AxisTitles(
-                              sideTitles: SideTitles(
-                                showTitles: true,
-                                getTitlesWidget: (v, _) {
-                                  final i = v.toInt();
-                                  if (i < 0 || i >= trend.length) {
-                                    return const SizedBox.shrink();
-                                  }
-                                  return Padding(
-                                    padding: const EdgeInsets.only(top: 6),
-                                    child: Text(
-                                      trend[i]['label'] as String,
+                          ],
+                        ),
+                      )
+                    else
+                      SizedBox(
+                        height: 185,
+                        child: BarChart(
+                          BarChartData(
+                            maxY: (() {
+                              double peak = 0;
+                              for (final m in trend) {
+                                final r = m['revenue'] as double;
+                                final e = m['expense'] as double;
+                                if (r > peak) peak = r;
+                                if (e > peak) peak = e;
+                              }
+                              return peak <= 0 ? 10000.0 : (peak * 1.25).ceilToDouble();
+                            })(),
+                            alignment: BarChartAlignment.spaceAround,
+                            gridData: FlGridData(
+                              show: true,
+                              drawVerticalLine: false,
+                              getDrawingHorizontalLine: (_) => const FlLine(
+                                color: AppColors.divider,
+                                strokeWidth: 1,
+                              ),
+                            ),
+                            borderData: FlBorderData(show: false),
+                            titlesData: FlTitlesData(
+                              topTitles: const AxisTitles(
+                                  sideTitles: SideTitles(showTitles: false)),
+                              rightTitles: const AxisTitles(
+                                  sideTitles: SideTitles(showTitles: false)),
+                              leftTitles: AxisTitles(
+                                sideTitles: SideTitles(
+                                  showTitles: true,
+                                  reservedSize: 44,
+                                  getTitlesWidget: (v, meta) {
+                                    if (v == meta.max) {
+                                      return const SizedBox.shrink();
+                                    }
+                                    return Text(
+                                      v == 0 ? '0' : '${(v / 1000).round()}K',
                                       style: const TextStyle(
-                                        fontSize: 11,
-                                        color: AppColors.textSecondary,
-                                        fontWeight: FontWeight.w600,
+                                        fontSize: 10,
+                                        color: AppColors.textMuted,
                                       ),
-                                    ),
-                                  );
-                                },
+                                    );
+                                  },
+                                ),
+                              ),
+                              bottomTitles: AxisTitles(
+                                sideTitles: SideTitles(
+                                  showTitles: true,
+                                  getTitlesWidget: (v, _) {
+                                    final i = v.toInt();
+                                    if (i < 0 || i >= trend.length) {
+                                      return const SizedBox.shrink();
+                                    }
+                                    return Padding(
+                                      padding: const EdgeInsets.only(top: 6),
+                                      child: Text(
+                                        trend[i]['label'] as String,
+                                        style: const TextStyle(
+                                          fontSize: 11,
+                                          color: AppColors.textSecondary,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                    );
+                                  },
+                                ),
                               ),
                             ),
+                            barGroups: List.generate(trend.length, (i) {
+                              final rev = (trend[i]['revenue'] as double);
+                              final exp = (trend[i]['expense'] as double);
+                              return BarChartGroupData(
+                                x: i,
+                                barsSpace: 4,
+                                barRods: [
+                                  BarChartRodData(
+                                    toY: rev,
+                                    color: AppColors.primary,
+                                    width: 11,
+                                    borderRadius: BorderRadius.circular(4),
+                                  ),
+                                  BarChartRodData(
+                                    toY: exp,
+                                    color: const Color(0xFFF59E0B),
+                                    width: 11,
+                                    borderRadius: BorderRadius.circular(4),
+                                  ),
+                                ],
+                              );
+                            }),
                           ),
-                          barGroups: List.generate(trend.length, (i) {
-                            final rev = (trend[i]['revenue'] as double);
-                            final exp = (trend[i]['expense'] as double);
-                            return BarChartGroupData(
-                              x: i,
-                              barsSpace: 4,
-                              barRods: [
-                                BarChartRodData(
-                                  toY: rev,
-                                  color: AppColors.primary,
-                                  width: 11,
-                                  borderRadius: BorderRadius.circular(4),
-                                ),
-                                BarChartRodData(
-                                  toY: exp,
-                                  color: const Color(0xFFF59E0B),
-                                  width: 11,
-                                  borderRadius: BorderRadius.circular(4),
-                                ),
-                              ],
-                            );
-                          }),
                         ),
                       ),
-                    ),
                   ],
                 ),
               ),
@@ -614,6 +655,52 @@ class DashboardScreen extends StatelessWidget {
               onAction: () => onNavigateTab(1),
             ),
             const SizedBox(height: 6),
+            if (recentInvoices.isEmpty)
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(20),
+                  child: Column(
+                    children: [
+                      const Icon(Icons.receipt_long_outlined,
+                          size: 32, color: AppColors.primary),
+                      const SizedBox(height: 8),
+                      Text(
+                        s.t('Clean slate — ready for billing!',
+                            'बिल्कुल नया खाता — बिल बनाने के लिए तैयार!'),
+                        style: const TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        s.t(
+                          'Add your first client or create a GST invoice — all saved offline.',
+                          'अपना पहला क्लाइंट जोड़ें या नया GST बिल बनाएँ — सब ऑफ़लाइन सेव होगा।',
+                        ),
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: AppColors.textSecondary,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      FilledButton.icon(
+                        onPressed: () => Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => const InvoiceEditorScreen(
+                                initialType: DocType.taxInvoice),
+                          ),
+                        ),
+                        icon: const Icon(Icons.add_rounded, size: 18),
+                        label: Text(s.t('Create First Invoice', 'पहला बिल बनाएँ')),
+                      ),
+                    ],
+                  ),
+                ),
+              )
+            else
             ...recentInvoices.map((inv) {
               final status = store.statusOfInvoice(inv);
               return Card(

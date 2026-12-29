@@ -397,22 +397,58 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         style: OutlinedButton.styleFrom(
                           foregroundColor: AppColors.danger,
                         ),
-                        onPressed: () {
-                          store.resetDemoData();
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text(s.t('Demo data restored',
-                                  'डेमो डेटा रीसेट हो गया')),
-                            ),
-                          );
-                        },
-                        icon: const Icon(Icons.refresh_rounded, size: 17),
-                        label: Text(s.resetDemo),
+                        onPressed: () => _confirmResetAll(context, store),
+                        icon: const Icon(Icons.delete_forever_outlined, size: 17),
+                        label: Text(s.t('Reset All Data', 'सारा डेटा रीसेट करें')),
                       ),
                     ],
                   ),
                 ],
               ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: AppColors.surfaceMuted,
+              borderRadius: BorderRadius.circular(13),
+              border: Border.all(color: AppColors.border),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    const Icon(Icons.offline_pin_rounded,
+                        color: AppColors.success, size: 18),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        'HisabFlow v${AppStore.appVersion} (Build ${AppStore.appBuild})',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  s.t(
+                    '100% Offline Mode • Zero Internet Permission • Zero Ads\nStored locally: ${store.invoices.length} Bills • ${store.parties.length} Parties • ${store.items.length} Services',
+                    '100% ऑफ़लाइन मोड • इंटरनेट परमिशन नहीं • कोई विज्ञापन नहीं\nलोकल डेटा: ${store.invoices.length} बिल • ${store.parties.length} पार्टी • ${store.items.length} सेवाएँ',
+                  ),
+                  style: const TextStyle(
+                    fontSize: 11.5,
+                    color: AppColors.textSecondary,
+                    height: 1.4,
+                  ),
+                ),
+              ],
             ),
           ),
           const SizedBox(height: 18),
@@ -526,6 +562,37 @@ class _SettingsScreenState extends State<SettingsScreen> {
               );
             },
             child: const Text('Restore'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _confirmResetAll(BuildContext context, AppStore store) {
+    final s = store.s;
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(s.t('Reset All Data?', 'सारा डेटा रीसेट करें?')),
+        content: Text(
+          s.t(
+            'This permanently clears all bills, parties, services, payments, expenses, and settings stored on this device. Export a JSON backup first if needed.',
+            'इससे इस फ़ोन में सेव सभी बिल, पार्टी, सेवाएँ, पेमेंट और खर्च स्थायी रूप से हट जाएँगे। ज़रूरत हो तो पहले JSON बैकअप कॉपी कर लें।',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: Text(s.cancel),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: AppColors.danger),
+            onPressed: () {
+              Navigator.pop(ctx);
+              store.resetAllData();
+              Navigator.of(context).popUntil((r) => r.isFirst);
+            },
+            child: Text(s.t('Reset Everything', 'सब रीसेट करें')),
           ),
         ],
       ),

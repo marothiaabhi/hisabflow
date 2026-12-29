@@ -4,17 +4,83 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 import '../l10n/app_strings.dart';
 import '../models/models.dart';
-import 'seed_data.dart';
 
 enum InvoiceStatus { paid, partial, unpaid, overdue, cancelled, draft }
 
+class GstHelper {
+  static String? stateFromGstin(String gstin) {
+    final g = gstin.trim().toUpperCase();
+    if (g.length < 2) return null;
+    final code = g.substring(0, 2);
+    for (final st in indianStates) {
+      if (st.contains('($code)')) return st;
+    }
+    return null;
+  }
+
+  static String? panFromGstin(String gstin) {
+    final g = gstin.trim().toUpperCase();
+    if (g.length >= 12) return g.substring(2, 12);
+    return null;
+  }
+
+  static String amountInWords(double amount, {String currency = 'INR'}) {
+    final int rupees = amount.round().abs();
+    final prefix = currency == 'INR' ? 'Rupees ' : '$currency ';
+    if (rupees == 0) return '${prefix}Zero Only';
+    return '$prefix${_convertIndian(rupees)} Only';
+  }
+
+  static const _ones = [
+    '', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine',
+    'Ten', 'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen',
+    'Seventeen', 'Eighteen', 'Nineteen',
+  ];
+  static const _tens = [
+    '', '', 'Twenty', 'Thirty', 'Forty', 'Fifty', 'Sixty', 'Seventy', 'Eighty',
+    'Ninety',
+  ];
+
+  static String _belowHundred(int n) {
+    if (n < 20) return _ones[n];
+    final t = _tens[n ~/ 10];
+    final o = _ones[n % 10];
+    return o.isEmpty ? t : '$t $o';
+  }
+
+  static String _convertIndian(int n) {
+    if (n == 0) return '';
+    final parts = <String>[];
+    final crore = n ~/ 10000000;
+    n %= 10000000;
+    final lakh = n ~/ 100000;
+    n %= 100000;
+    final thousand = n ~/ 1000;
+    n %= 1000;
+    final hundred = n ~/ 100;
+    n %= 100;
+
+    if (crore > 0) parts.add('${_convertIndian(crore)} Crore');
+    if (lakh > 0) parts.add('${_belowHundred(lakh)} Lakh');
+    if (thousand > 0) parts.add('${_belowHundred(thousand)} Thousand');
+    if (hundred > 0) parts.add('${_ones[hundred]} Hundred');
+    if (n > 0) parts.add(_belowHundred(n));
+    return parts.join(' ');
+  }
+}
+
 class AppStore extends ChangeNotifier {
-  static const _storageKey = 'hisabflow_db_v1';
-  static const _langKey = 'hisabflow_lang_v1';
+  static const String appVersion = '2.0.0';
+  static const int appBuild = 2;
+  static const _storageKey = 'hisabflow_db_v2';
+  static const _langKey = 'hisabflow_lang_v2';
+  static const _onboardKey = 'hisabflow_onboarded_v2';
   final _uuid = const Uuid();
 
   bool _loaded = false;
   bool get loaded => _loaded;
+
+  bool isOnboarded = false;
 
   AppLang _lang = AppLang.en;
   AppLang get lang => _lang;
@@ -31,42 +97,71 @@ class AppStore extends ChangeNotifier {
   List<RecurringContract> retainers = [];
   List<AuditEntry> auditLogs = [];
 
-  int _invoiceCounter = 4;
-  int _quoteCounter = 1;
-  int _proformaCounter = 1;
-  int _otherCounter = 1;
+  int _invoiceCounter = 0;
+  int _quoteCounter = 0;
+  int _proformaCounter = 0;
+  int _otherCounter = 0;
 
   bool pinUnlocked = true;
 
   AppStore() {
-    _loadDefaults();
+    _loadEmptySlate();
     init();
   }
 
-  void _loadDefaults() {
-    profile = SeedData.businessProfile();
-    parties = SeedData.parties();
-    items = SeedData.items();
-    invoices = SeedData.invoices();
-    payments = SeedData.payments();
-    expenses = SeedData.expenses();
-    accounts = SeedData.accounts();
+  void _loadEmptySlate() {
+    profile = BusinessProfile(
+      name: 'My Business',
+      tagline: 'IT Services & Consulting',
+      ownerName: '',
+      phone: '',
+      email: '',
+      website: '',
+      address: '',
+      state: 'Karnataka (29)',
+      gstin: '',
+      pan: '',
+      lutNumber: '',
+      upiId: '',
+      bankName: '',
+      accountNumber: '',
+      ifscCode: '',
+      bankBranch: '',
+      invoicePrefix: 'HF',
+      financialYear: '26-27',
+      defaultTerms:
+          '1. Payment due within 15 days of invoice date.\n2. Please mention Invoice No. while transferring.',
+      signatoryName: 'Authorized Signatory',
+      defaultTheme: InvoiceThemeStyle.classicIndigo,
+    );
+    parties = [];
+    items = [];
+    invoices = [];
+    payments = [];
+    expenses = [];
+    accounts = [
+      BankAccount(
+        id: 'acc_cash',
+        name: 'Cash in Hand',
+        type: 'Cash',
+        openingBalance: 0,
+      ),
+    ];
     transfers = [];
-    retainers = SeedData.retainers();
-    auditLogs = SeedData.auditLogs();
-    _invoiceCounter = 4;
-    _quoteCounter = 1;
-    _proformaCounter = 1;
-    _otherCounter = 1;
+    retainers = [];
+    auditLogs = [];
+    _invoiceCounter = 0;
+    _quoteCounter = 0;
+    _proformaCounter = 0;
+    _otherCounter = 0;
   }
 
   Future<void> init() async {
     try {
       final prefs = await SharedPreferences.getInstance();
       final savedLang = prefs.getString(_langKey);
-      if (savedLang == 'hi') {
-        _lang = AppLang.hi;
-      }
+      if (savedLang == 'hi') _lang = AppLang.hi;
+      isOnboarded = prefs.getBool(_onboardKey) ?? false;
       final raw = prefs.getString(_storageKey);
       if (raw != null && raw.isNotEmpty) {
         _importJsonMap(jsonDecode(raw) as Map<String, dynamic>);
@@ -75,7 +170,7 @@ class AppStore extends ChangeNotifier {
         pinUnlocked = false;
       }
     } catch (_) {
-      // Fallback cleanly to seed data if storage is unavailable
+      // Clean offline fallback
     }
     _loaded = true;
     notifyListeners();
@@ -86,7 +181,18 @@ class AppStore extends ChangeNotifier {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString(_storageKey, exportBackupJson());
       await prefs.setString(_langKey, _lang.name);
+      await prefs.setBool(_onboardKey, isOnboarded);
     } catch (_) {}
+  }
+
+  void completeOnboarding({BusinessProfile? updatedProfile}) {
+    if (updatedProfile != null) {
+      profile = updatedProfile;
+      _log('SETUP_COMPLETE', 'Configured business profile: ${profile.name}');
+    }
+    isOnboarded = true;
+    _persist();
+    notifyListeners();
   }
 
   void _log(String action, String detail) {
@@ -168,7 +274,6 @@ class AppStore extends ChangeNotifier {
     }
   }
 
-  // ---- Invoice payment & status helpers ----
   double paidForInvoice(String invoiceId) => payments
       .where((p) => p.invoiceId == invoiceId)
       .fold(0.0, (s, p) => s + p.amount + p.settlementDiscount);
@@ -195,7 +300,6 @@ class AppStore extends ChangeNotifier {
     return InvoiceStatus.unpaid;
   }
 
-  // ---- CRUD: Parties ----
   Party? partyById(String id) {
     try {
       return parties.firstWhere((p) => p.id == id);
@@ -217,6 +321,14 @@ class AppStore extends ChangeNotifier {
     notifyListeners();
   }
 
+  void deleteParty(String partyId) {
+    final p = partyById(partyId);
+    parties.removeWhere((e) => e.id == partyId);
+    if (p != null) _log('PARTY_DELETED', 'Removed ${p.name}');
+    _persist();
+    notifyListeners();
+  }
+
   double partyBalance(String partyId) {
     final party = partyById(partyId);
     if (party == null) return 0;
@@ -233,11 +345,7 @@ class AppStore extends ChangeNotifier {
       }
       for (final p in payments) {
         if (p.partyId != partyId) continue;
-        if (p.isIncoming) {
-          bal -= (p.amount + p.settlementDiscount);
-        } else {
-          bal += p.amount;
-        }
+        bal += p.isIncoming ? -(p.amount + p.settlementDiscount) : p.amount;
       }
     } else {
       for (final inv in invoices) {
@@ -250,17 +358,12 @@ class AppStore extends ChangeNotifier {
       }
       for (final p in payments) {
         if (p.partyId != partyId) continue;
-        if (!p.isIncoming) {
-          bal -= (p.amount + p.settlementDiscount);
-        } else {
-          bal += p.amount;
-        }
+        bal += !p.isIncoming ? -(p.amount + p.settlementDiscount) : p.amount;
       }
     }
     return bal;
   }
 
-  // ---- CRUD: Catalog Items ----
   void saveItem(CatalogItem item) {
     final idx = items.indexWhere((i) => i.id == item.id);
     if (idx >= 0) {
@@ -278,13 +381,19 @@ class AppStore extends ChangeNotifier {
     final idx = items.indexWhere((i) => i.id == itemId);
     if (idx < 0) return;
     items[idx].stockQty = (items[idx].stockQty + delta).clamp(0.0, 999999.0);
-    _log('STOCK_ADJUST', '${items[idx].name}: ${delta >= 0 ? '+' : ''}$delta ($reason)');
+    _log('STOCK_ADJUST',
+        '${items[idx].name}: ${delta >= 0 ? '+' : ''}$delta ($reason)');
     _persist();
     notifyListeners();
   }
 
-  // ---- CRUD: Invoices ----
-  void saveInvoice(Invoice inv, {bool isNew = false, double? initialPayment, PaymentMode? initialMode, String? initialAccountId}) {
+  void saveInvoice(
+    Invoice inv, {
+    bool isNew = false,
+    double? initialPayment,
+    PaymentMode? initialMode,
+    String? initialAccountId,
+  }) {
     final idx = invoices.indexWhere((i) => i.id == inv.id);
     if (idx >= 0) {
       invoices[idx] = inv;
@@ -292,8 +401,8 @@ class AppStore extends ChangeNotifier {
     } else {
       invoices.insert(0, inv);
       if (isNew) _bumpCounter(inv.docType);
-      // Adjust tracked inventory automatically
-      if (inv.docType == DocType.taxInvoice || inv.docType == DocType.nonGstBill) {
+      if (inv.docType == DocType.taxInvoice ||
+          inv.docType == DocType.nonGstBill) {
         for (final line in inv.items) {
           if (line.itemId != null) {
             final itemIdx = items.indexWhere((e) => e.id == line.itemId);
@@ -303,7 +412,8 @@ class AppStore extends ChangeNotifier {
             }
           }
         }
-      } else if (inv.docType == DocType.purchaseBill || inv.docType == DocType.creditNote) {
+      } else if (inv.docType == DocType.purchaseBill ||
+          inv.docType == DocType.creditNote) {
         for (final line in inv.items) {
           if (line.itemId != null) {
             final itemIdx = items.indexWhere((e) => e.id == line.itemId);
@@ -313,10 +423,8 @@ class AppStore extends ChangeNotifier {
           }
         }
       }
-      _log(
-        'INVOICE_CREATED',
-        'Created ${inv.docType.label(false)} ${inv.number} for ${inv.partyName}',
-      );
+      _log('INVOICE_CREATED',
+          'Created ${inv.docType.label(false)} ${inv.number} for ${inv.partyName}');
     }
 
     if (initialPayment != null && initialPayment > 0) {
@@ -379,7 +487,6 @@ class AppStore extends ChangeNotifier {
     return newInv;
   }
 
-  // ---- CRUD: Payments ----
   void addPayment(PaymentRecord p, {bool silent = false}) {
     payments.insert(0, p);
     _log(
@@ -392,7 +499,6 @@ class AppStore extends ChangeNotifier {
     }
   }
 
-  // ---- CRUD: Expenses ----
   void saveExpense(Expense exp) {
     final idx = expenses.indexWhere((e) => e.id == exp.id);
     if (idx >= 0) {
@@ -400,7 +506,8 @@ class AppStore extends ChangeNotifier {
       _log('EXPENSE_UPDATED', 'Updated expense ${exp.title}');
     } else {
       expenses.insert(0, exp);
-      _log('EXPENSE_ADDED', 'Added ${exp.category}: ${exp.title} (₹${exp.totalAmount.toStringAsFixed(0)})');
+      _log('EXPENSE_ADDED',
+          'Added ${exp.category}: ${exp.title} (₹${exp.totalAmount.toStringAsFixed(0)})');
     }
     _persist();
     notifyListeners();
@@ -413,7 +520,6 @@ class AppStore extends ChangeNotifier {
     notifyListeners();
   }
 
-  // ---- Cash & Bank ----
   BankAccount? accountById(String id) {
     try {
       return accounts.firstWhere((a) => a.id == id);
@@ -455,7 +561,6 @@ class AppStore extends ChangeNotifier {
     notifyListeners();
   }
 
-  // ---- Recurring Retainers / AMC ----
   void saveRetainer(RecurringContract c) {
     final idx = retainers.indexWhere((r) => r.id == c.id);
     if (idx >= 0) {
@@ -502,24 +607,21 @@ class AppStore extends ChangeNotifier {
         ),
       ],
       tdsSection: c.tdsSection,
-      notes: 'Auto-generated from recurring contract: ${c.title}',
+      notes: 'Generated from recurring contract: ${c.title}',
       terms: profile.defaultTerms,
     );
     saveInvoice(inv, isNew: true);
-    // Advance next due date
-    final next = DateTime(
+    c.nextDueDate = DateTime(
       c.nextDueDate.year,
       c.nextDueDate.month + c.cycle.months,
       c.nextDueDate.day,
     );
-    c.nextDueDate = next;
     _log('RETAINER_BILLED', 'Generated ${inv.number} from ${c.title}');
     _persist();
     notifyListeners();
     return inv;
   }
 
-  // ---- Dashboard KPIs & Reports ----
   double get totalReceivables => parties
       .where((p) => p.type == PartyType.customer)
       .fold(0.0, (s, p) => s + partyBalance(p.id).clamp(0.0, double.infinity));
@@ -531,11 +633,13 @@ class AppStore extends ChangeNotifier {
   double get totalCashAndBank =>
       accounts.fold(0.0, (s, a) => s + accountBalance(a.id));
 
-  double get totalRevenueTaxable => invoices
-      .where((i) =>
-          !i.isCancelled &&
-          (i.docType == DocType.taxInvoice || i.docType == DocType.nonGstBill))
-      .fold(0.0, (s, i) => s + i.taxableValue * i.exchangeRate) -
+  double get totalRevenueTaxable =>
+      invoices
+          .where((i) =>
+              !i.isCancelled &&
+              (i.docType == DocType.taxInvoice ||
+                  i.docType == DocType.nonGstBill))
+          .fold(0.0, (s, i) => s + i.taxableValue * i.exchangeRate) -
       invoices
           .where((i) => !i.isCancelled && i.docType == DocType.creditNote)
           .fold(0.0, (s, i) => s + i.taxableValue * i.exchangeRate);
@@ -552,8 +656,7 @@ class AppStore extends ChangeNotifier {
         .fold(0.0, (s, i) => s + i.grandTotalInr);
   }
 
-  double get totalExpensesAmount =>
-      expenses.fold(0.0, (s, e) => s + e.amount);
+  double get totalExpensesAmount => expenses.fold(0.0, (s, e) => s + e.amount);
 
   double get totalPurchaseTaxable => invoices
       .where((i) => !i.isCancelled && i.docType == DocType.purchaseBill)
@@ -562,9 +665,10 @@ class AppStore extends ChangeNotifier {
   double get netProfit =>
       totalRevenueTaxable - totalExpensesAmount - totalPurchaseTaxable;
 
-  double get outputGst => invoices
-      .where((i) => !i.isCancelled && i.docType == DocType.taxInvoice)
-      .fold(0.0, (s, i) => s + i.taxTotal * i.exchangeRate) -
+  double get outputGst =>
+      invoices
+          .where((i) => !i.isCancelled && i.docType == DocType.taxInvoice)
+          .fold(0.0, (s, i) => s + i.taxTotal * i.exchangeRate) -
       invoices
           .where((i) => !i.isCancelled && i.docType == DocType.creditNote)
           .fold(0.0, (s, i) => s + i.taxTotal * i.exchangeRate);
@@ -631,6 +735,10 @@ class AppStore extends ChangeNotifier {
     return map;
   }
 
+  bool get hasAnyChartData =>
+      invoices.isNotEmpty || expenses.isNotEmpty;
+
+  // Real data only — zero fake baseline numbers!
   List<Map<String, dynamic>> get monthlyTrend {
     final now = DateTime.now();
     final result = <Map<String, dynamic>>[];
@@ -640,7 +748,7 @@ class AppStore extends ChangeNotifier {
     ];
     for (int offset = 5; offset >= 0; offset--) {
       final dt = DateTime(now.year, now.month - offset, 1);
-      double rev = invoices
+      final rev = invoices
           .where((i) =>
               !i.isCancelled &&
               (i.docType == DocType.taxInvoice ||
@@ -648,9 +756,9 @@ class AppStore extends ChangeNotifier {
               i.issueDate.year == dt.year &&
               i.issueDate.month == dt.month)
           .fold(0.0, (s, i) => s + i.grandTotalInr);
-      double exp = expenses
-          .where((e) => e.date.year == dt.year && e.date.month == dt.month)
-          .fold(0.0, (s, e) => s + e.totalAmount) +
+      final exp = expenses
+              .where((e) => e.date.year == dt.year && e.date.month == dt.month)
+              .fold(0.0, (s, e) => s + e.totalAmount) +
           invoices
               .where((i) =>
                   !i.isCancelled &&
@@ -658,13 +766,6 @@ class AppStore extends ChangeNotifier {
                   i.issueDate.year == dt.year &&
                   i.issueDate.month == dt.month)
               .fold(0.0, (s, i) => s + i.grandTotalInr);
-
-      // Subtle baseline for earlier historical months when fresh demo starts
-      if (offset > 1 && rev == 0 && exp == 0) {
-        rev = [195000.0, 240000.0, 168000.0, 285000.0][offset - 2];
-        exp = [112000.0, 148000.0, 121000.0, 165000.0][offset - 2];
-      }
-
       result.add({
         'label': monthNames[dt.month - 1],
         'revenue': rev,
@@ -674,10 +775,9 @@ class AppStore extends ChangeNotifier {
     return result;
   }
 
-  // ---- Backup & CA Exports ----
   String exportBackupJson() => const JsonEncoder.withIndent('  ').convert({
         'app': 'HisabFlow',
-        'version': 1,
+        'version': appVersion,
         'exportedAt': DateTime.now().toIso8601String(),
         'counters': {
           'invoice': _invoiceCounter,
@@ -707,7 +807,8 @@ class AppStore extends ChangeNotifier {
         'inum': inv.number,
         'idt': inv.issueDate.toIso8601String().split('T').first,
         'val': double.parse(inv.grandTotalInr.toStringAsFixed(2)),
-        'txval': double.parse((inv.taxableValue * inv.exchangeRate).toStringAsFixed(2)),
+        'txval': double.parse(
+            (inv.taxableValue * inv.exchangeRate).toStringAsFixed(2)),
         'tax': double.parse((inv.taxTotal * inv.exchangeRate).toStringAsFixed(2)),
         'pos': inv.placeOfSupply,
         'party': inv.partyName,
@@ -737,7 +838,8 @@ class AppStore extends ChangeNotifier {
 
   String exportInvoicesCsv() {
     final buf = StringBuffer();
-    buf.writeln('Number,Type,Date,Party,GSTIN,PlaceOfSupply,TaxableINR,GSTINR,TDSINR,GrandTotalINR,PaidINR,BalanceINR,Status');
+    buf.writeln(
+        'Number,Type,Date,Party,GSTIN,PlaceOfSupply,TaxableINR,GSTINR,TDSINR,GrandTotalINR,PaidINR,BalanceINR,Status');
     for (final inv in invoices) {
       final status = statusOfInvoice(inv).name;
       buf.writeln([
@@ -761,14 +863,15 @@ class AppStore extends ChangeNotifier {
 
   void _importJsonMap(Map<String, dynamic> m) {
     if (m['profile'] != null) {
-      profile = BusinessProfile.fromJson(Map<String, dynamic>.from(m['profile']));
+      profile =
+          BusinessProfile.fromJson(Map<String, dynamic>.from(m['profile']));
     }
     if (m['counters'] != null) {
       final c = Map<String, dynamic>.from(m['counters']);
-      _invoiceCounter = (c['invoice'] ?? 4).toInt();
-      _quoteCounter = (c['quote'] ?? 1).toInt();
-      _proformaCounter = (c['proforma'] ?? 1).toInt();
-      _otherCounter = (c['other'] ?? 1).toInt();
+      _invoiceCounter = (c['invoice'] ?? 0).toInt();
+      _quoteCounter = (c['quote'] ?? 0).toInt();
+      _proformaCounter = (c['proforma'] ?? 0).toInt();
+      _otherCounter = (c['other'] ?? 0).toInt();
     }
     parties = (m['parties'] as List? ?? [])
         .map((e) => Party.fromJson(Map<String, dynamic>.from(e)))
@@ -788,6 +891,11 @@ class AppStore extends ChangeNotifier {
     accounts = (m['accounts'] as List? ?? [])
         .map((e) => BankAccount.fromJson(Map<String, dynamic>.from(e)))
         .toList();
+    if (accounts.isEmpty) {
+      accounts = [
+        BankAccount(id: 'acc_cash', name: 'Cash in Hand', type: 'Cash'),
+      ];
+    }
     transfers = (m['transfers'] as List? ?? [])
         .map((e) => AccountTransfer.fromJson(Map<String, dynamic>.from(e)))
         .toList();
@@ -803,6 +911,7 @@ class AppStore extends ChangeNotifier {
     try {
       final decoded = jsonDecode(jsonStr) as Map<String, dynamic>;
       _importJsonMap(decoded);
+      isOnboarded = true;
       _log('DATA_RESTORED', 'Restored full backup from JSON');
       _persist();
       notifyListeners();
@@ -812,9 +921,9 @@ class AppStore extends ChangeNotifier {
     }
   }
 
-  void resetDemoData() {
-    _loadDefaults();
-    _log('DEMO_RESET', 'Reset database to IT firm demo data');
+  void resetAllData() {
+    _loadEmptySlate();
+    isOnboarded = false;
     _persist();
     notifyListeners();
   }

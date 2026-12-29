@@ -6,6 +6,7 @@ import 'dashboard_screen.dart';
 import 'invoices_screen.dart';
 import 'items_screen.dart';
 import 'more_screen.dart';
+import 'onboarding_screen.dart';
 import 'parties_screen.dart';
 
 class HomeShell extends StatefulWidget {
@@ -32,6 +33,17 @@ class _HomeShellState extends State<HomeShell> {
   Widget build(BuildContext context) {
     final store = context.watch<AppStore>();
     final s = store.s;
+
+    if (!store.loaded) {
+      return const Scaffold(
+        backgroundColor: AppColors.background,
+        body: Center(child: CircularProgressIndicator()),
+      );
+    }
+
+    if (!store.isOnboarded) {
+      return const OnboardingScreen();
+    }
 
     if (!store.pinUnlocked) {
       return Scaffold(
