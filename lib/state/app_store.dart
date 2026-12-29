@@ -1,0 +1,821 @@
+import 'dart:convert';
+import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:uuid/uuid.dart';
+import '../l10n/app_strings.dart';
+import '../models/models.dart';
+import 'seed_data.dart';
+
+enum InvoiceStatus { paid, partial, unpaid, overdue, cancelled, draft }
+
+class AppStore extends ChangeNotifier {
+  static const _storageKey = 'hisabflow_db_v1';
+  static const _langKey = 'hisabflow_lang_v1';
+  final _uuid = const Uuid();
+
+  bool _loaded = false;
+  bool get loaded => _loaded;
+
+  AppLang _lang = AppLang.en;
+  AppLang get lang => _lang;
+  AppStrings get s => AppStrings(_lang);
+
+  late BusinessProfile profile;
+  List<Party> parties = [];
+  List<CatalogItem> items = [];
+  List<Invoice> invoices = [];
+  List<PaymentRecord> payments = [];
+  List<Expense> expenses = [];
+  List<BankAccount> accounts = [];
+  List<AccountTransfer> transfers = [];
+  List<RecurringContract> retainers = [];
+  List<AuditEntry> auditLogs = [];
+
+  int _invoiceCounter = 4;
+  int _quoteCounter = 1;
+  int _proformaCounter = 1;
+  int _otherCounter = 1;
+
+  bool pinUnlocked = true;
+
+  AppStore() {
+    _loadDefaults();
+    init();
+  }
+
+  void _loadDefaults() {
+    profile = SeedData.businessProfile();
+    parties = SeedData.parties();
+    items = SeedData.items();
+    invoices = SeedData.invoices();
+    payments = SeedData.payments();
+    expenses = SeedData.expenses();
+    accounts = SeedData.accounts();
+    transfers = [];
+    retainers = SeedData.retainers();
+    auditLogs = SeedData.auditLogs();
+    _invoiceCounter = 4;
+    _quoteCounter = 1;
+    _proformaCounter = 1;
+    _otherCounter = 1;
+  }
+
+  Future<void> init() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final savedLang = prefs.getString(_langKey);
+      if (savedLang == 'hi') {
+        _lang = AppLang.hi;
+      }
+      final raw = prefs.getString(_storageKey);
+      if (raw != null && raw.isNotEmpty) {
+        _importJsonMap(jsonDecode(raw) as Map<String, dynamic>);
+      }
+      if (profile.pinCode != null && profile.pinCode!.length == 4) {
+        pinUnlocked = false;
+      }
+    } catch (_) {
+      // Fallback cleanly to seed data if storage is unavailable
+    }
+    _loaded = true;
+    notifyListeners();
+  }
+
+  Future<void> _persist() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_storageKey, exportBackupJson());
+      await prefs.setString(_langKey, _lang.name);
+    } catch (_) {}
+  }
+
+  void _log(String action, String detail) {
+    auditLogs.insert(
+      0,
+      AuditEntry(
+        id: _uuid.v4(),
+        timestamp: DateTime.now(),
+        action: action,
+        detail: detail,
+      ),
+    );
+    if (auditLogs.length > 250) {
+      auditLogs = auditLogs.take(250).toList();
+    }
+  }
+
+  void toggleLanguage() {
+    _lang = _lang == AppLang.en ? AppLang.hi : AppLang.en;
+    _persist();
+    notifyListeners();
+  }
+
+  void setLanguage(AppLang newLang) {
+    _lang = newLang;
+    _persist();
+    notifyListeners();
+  }
+
+  void unlockWithPin(String pin) {
+    if (profile.pinCode == pin) {
+      pinUnlocked = true;
+      notifyListeners();
+    }
+  }
+
+  void updateProfile(BusinessProfile updated) {
+    profile = updated;
+    _log('PROFILE_UPDATED', 'Updated business profile & invoice settings');
+    _persist();
+    notifyListeners();
+  }
+
+  String nextDocNumber(DocType type) {
+    final fy = profile.financialYear;
+    final prefix = profile.invoicePrefix.isEmpty ? 'HF' : profile.invoicePrefix;
+    int num;
+    switch (type) {
+      case DocType.taxInvoice:
+      case DocType.nonGstBill:
+        num = _invoiceCounter + 1;
+        break;
+      case DocType.quotation:
+        num = _quoteCounter + 1;
+        break;
+      case DocType.proforma:
+        num = _proformaCounter + 1;
+        break;
+      default:
+        num = _otherCounter + 1;
+    }
+    return '$prefix/$fy/${type.shortCode()}-${num.toString().padLeft(3, '0')}';
+  }
+
+  void _bumpCounter(DocType type) {
+    switch (type) {
+      case DocType.taxInvoice:
+      case DocType.nonGstBill:
+        _invoiceCounter++;
+        break;
+      case DocType.quotation:
+        _quoteCounter++;
+        break;
+      case DocType.proforma:
+        _proformaCounter++;
+        break;
+      default:
+        _otherCounter++;
+    }
+  }
+
+  // ---- Invoice payment & status helpers ----
+  double paidForInvoice(String invoiceId) => payments
+      .where((p) => p.invoiceId == invoiceId)
+      .fold(0.0, (s, p) => s + p.amount + p.settlementDiscount);
+
+  double balanceForInvoice(Invoice inv) {
+    if (inv.isCancelled) return 0;
+    final paid = paidForInvoice(inv.id);
+    return (inv.netPayableInr - paid).clamp(0.0, double.infinity);
+  }
+
+  InvoiceStatus statusOfInvoice(Invoice inv) {
+    if (inv.isCancelled) return InvoiceStatus.cancelled;
+    if (inv.docType == DocType.quotation ||
+        inv.docType == DocType.proforma ||
+        inv.docType == DocType.deliveryChallan ||
+        inv.docType == DocType.purchaseOrder) {
+      return InvoiceStatus.draft;
+    }
+    final paid = paidForInvoice(inv.id);
+    final due = inv.netPayableInr;
+    if (paid >= due - 1.0) return InvoiceStatus.paid;
+    if (paid > 0.5) return InvoiceStatus.partial;
+    if (inv.dueDate.isBefore(DateTime.now())) return InvoiceStatus.overdue;
+    return InvoiceStatus.unpaid;
+  }
+
+  // ---- CRUD: Parties ----
+  Party? partyById(String id) {
+    try {
+      return parties.firstWhere((p) => p.id == id);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  void saveParty(Party party) {
+    final idx = parties.indexWhere((p) => p.id == party.id);
+    if (idx >= 0) {
+      parties[idx] = party;
+      _log('PARTY_UPDATED', 'Updated ${party.name}');
+    } else {
+      parties.insert(0, party);
+      _log('PARTY_CREATED', 'Added ${party.name} (${party.type.name})');
+    }
+    _persist();
+    notifyListeners();
+  }
+
+  double partyBalance(String partyId) {
+    final party = partyById(partyId);
+    if (party == null) return 0;
+    double bal = party.openingBalance;
+    if (party.type == PartyType.customer) {
+      for (final inv in invoices) {
+        if (inv.partyId != partyId || inv.isCancelled) continue;
+        if (inv.docType == DocType.taxInvoice ||
+            inv.docType == DocType.nonGstBill) {
+          bal += inv.netPayableInr;
+        } else if (inv.docType == DocType.creditNote) {
+          bal -= inv.netPayableInr;
+        }
+      }
+      for (final p in payments) {
+        if (p.partyId != partyId) continue;
+        if (p.isIncoming) {
+          bal -= (p.amount + p.settlementDiscount);
+        } else {
+          bal += p.amount;
+        }
+      }
+    } else {
+      for (final inv in invoices) {
+        if (inv.partyId != partyId || inv.isCancelled) continue;
+        if (inv.docType == DocType.purchaseBill) {
+          bal += inv.netPayableInr;
+        } else if (inv.docType == DocType.debitNote) {
+          bal -= inv.netPayableInr;
+        }
+      }
+      for (final p in payments) {
+        if (p.partyId != partyId) continue;
+        if (!p.isIncoming) {
+          bal -= (p.amount + p.settlementDiscount);
+        } else {
+          bal += p.amount;
+        }
+      }
+    }
+    return bal;
+  }
+
+  // ---- CRUD: Catalog Items ----
+  void saveItem(CatalogItem item) {
+    final idx = items.indexWhere((i) => i.id == item.id);
+    if (idx >= 0) {
+      items[idx] = item;
+      _log('ITEM_UPDATED', 'Updated ${item.name}');
+    } else {
+      items.insert(0, item);
+      _log('ITEM_CREATED', 'Added ${item.name} (SAC/HSN ${item.hsnSac})');
+    }
+    _persist();
+    notifyListeners();
+  }
+
+  void adjustStock(String itemId, double delta, String reason) {
+    final idx = items.indexWhere((i) => i.id == itemId);
+    if (idx < 0) return;
+    items[idx].stockQty = (items[idx].stockQty + delta).clamp(0.0, 999999.0);
+    _log('STOCK_ADJUST', '${items[idx].name}: ${delta >= 0 ? '+' : ''}$delta ($reason)');
+    _persist();
+    notifyListeners();
+  }
+
+  // ---- CRUD: Invoices ----
+  void saveInvoice(Invoice inv, {bool isNew = false, double? initialPayment, PaymentMode? initialMode, String? initialAccountId}) {
+    final idx = invoices.indexWhere((i) => i.id == inv.id);
+    if (idx >= 0) {
+      invoices[idx] = inv;
+      _log('INVOICE_UPDATED', 'Updated ${inv.number} (${inv.partyName})');
+    } else {
+      invoices.insert(0, inv);
+      if (isNew) _bumpCounter(inv.docType);
+      // Adjust tracked inventory automatically
+      if (inv.docType == DocType.taxInvoice || inv.docType == DocType.nonGstBill) {
+        for (final line in inv.items) {
+          if (line.itemId != null) {
+            final itemIdx = items.indexWhere((e) => e.id == line.itemId);
+            if (itemIdx >= 0 && items[itemIdx].trackStock) {
+              items[itemIdx].stockQty =
+                  (items[itemIdx].stockQty - line.qty).clamp(0.0, 999999.0);
+            }
+          }
+        }
+      } else if (inv.docType == DocType.purchaseBill || inv.docType == DocType.creditNote) {
+        for (final line in inv.items) {
+          if (line.itemId != null) {
+            final itemIdx = items.indexWhere((e) => e.id == line.itemId);
+            if (itemIdx >= 0 && items[itemIdx].trackStock) {
+              items[itemIdx].stockQty += line.qty;
+            }
+          }
+        }
+      }
+      _log(
+        'INVOICE_CREATED',
+        'Created ${inv.docType.label(false)} ${inv.number} for ${inv.partyName}',
+      );
+    }
+
+    if (initialPayment != null && initialPayment > 0) {
+      addPayment(
+        PaymentRecord(
+          id: _uuid.v4(),
+          isIncoming: !inv.docType.isPurchaseLike,
+          partyId: inv.partyId,
+          partyName: inv.partyName,
+          invoiceId: inv.id,
+          invoiceNumber: inv.number,
+          accountId: initialAccountId ?? accounts.first.id,
+          date: inv.issueDate,
+          amount: initialPayment,
+          mode: initialMode ?? PaymentMode.upi,
+          notes: 'Received at invoice creation',
+        ),
+        silent: true,
+      );
+    }
+
+    _persist();
+    notifyListeners();
+  }
+
+  void cancelInvoice(String invoiceId) {
+    final idx = invoices.indexWhere((i) => i.id == invoiceId);
+    if (idx < 0) return;
+    invoices[idx].isCancelled = true;
+    _log('INVOICE_CANCELLED', 'Cancelled ${invoices[idx].number}');
+    _persist();
+    notifyListeners();
+  }
+
+  Invoice convertDocument(Invoice source, DocType targetType) {
+    final newInv = Invoice(
+      id: _uuid.v4(),
+      number: nextDocNumber(targetType),
+      docType: targetType,
+      issueDate: DateTime.now(),
+      dueDate: DateTime.now().add(const Duration(days: 15)),
+      partyId: source.partyId,
+      partyName: source.partyName,
+      partyGstin: source.partyGstin,
+      placeOfSupply: source.placeOfSupply,
+      projectName: source.projectName,
+      poNumber: source.poNumber,
+      currency: source.currency,
+      exchangeRate: source.exchangeRate,
+      isExportLut: source.isExportLut,
+      items: source.items.map((e) => e.copyWith()).toList(),
+      extraDiscount: source.extraDiscount,
+      tdsSection: source.tdsSection,
+      roundOffEnabled: source.roundOffEnabled,
+      notes: source.notes,
+      terms: source.terms.isEmpty ? profile.defaultTerms : source.terms,
+      referenceInvoiceId: source.id,
+    );
+    saveInvoice(newInv, isNew: true);
+    return newInv;
+  }
+
+  // ---- CRUD: Payments ----
+  void addPayment(PaymentRecord p, {bool silent = false}) {
+    payments.insert(0, p);
+    _log(
+      p.isIncoming ? 'PAYMENT_IN' : 'PAYMENT_OUT',
+      '${p.isIncoming ? 'Received' : 'Paid'} ₹${p.amount.toStringAsFixed(0)} (${p.partyName}${p.invoiceNumber != null ? ' • ${p.invoiceNumber}' : ''})',
+    );
+    if (!silent) {
+      _persist();
+      notifyListeners();
+    }
+  }
+
+  // ---- CRUD: Expenses ----
+  void saveExpense(Expense exp) {
+    final idx = expenses.indexWhere((e) => e.id == exp.id);
+    if (idx >= 0) {
+      expenses[idx] = exp;
+      _log('EXPENSE_UPDATED', 'Updated expense ${exp.title}');
+    } else {
+      expenses.insert(0, exp);
+      _log('EXPENSE_ADDED', 'Added ${exp.category}: ${exp.title} (₹${exp.totalAmount.toStringAsFixed(0)})');
+    }
+    _persist();
+    notifyListeners();
+  }
+
+  void deleteExpense(String id) {
+    expenses.removeWhere((e) => e.id == id);
+    _log('EXPENSE_DELETED', 'Removed expense record');
+    _persist();
+    notifyListeners();
+  }
+
+  // ---- Cash & Bank ----
+  BankAccount? accountById(String id) {
+    try {
+      return accounts.firstWhere((a) => a.id == id);
+    } catch (_) {
+      return accounts.isNotEmpty ? accounts.first : null;
+    }
+  }
+
+  double accountBalance(String accountId) {
+    final acc = accountById(accountId);
+    if (acc == null) return 0;
+    double bal = acc.openingBalance;
+    for (final p in payments) {
+      if (p.accountId != accountId) continue;
+      bal += p.isIncoming ? p.amount : -p.amount;
+    }
+    for (final e in expenses) {
+      if (e.accountId != accountId) continue;
+      bal -= e.totalAmount;
+    }
+    for (final t in transfers) {
+      if (t.fromAccountId == accountId) bal -= t.amount;
+      if (t.toAccountId == accountId) bal += t.amount;
+    }
+    return bal;
+  }
+
+  void addBankAccount(BankAccount acc) {
+    accounts.add(acc);
+    _log('BANK_ADDED', 'Added account ${acc.name}');
+    _persist();
+    notifyListeners();
+  }
+
+  void addTransfer(AccountTransfer tr) {
+    transfers.insert(0, tr);
+    _log('FUND_TRANSFER', 'Transferred ₹${tr.amount.toStringAsFixed(0)}');
+    _persist();
+    notifyListeners();
+  }
+
+  // ---- Recurring Retainers / AMC ----
+  void saveRetainer(RecurringContract c) {
+    final idx = retainers.indexWhere((r) => r.id == c.id);
+    if (idx >= 0) {
+      retainers[idx] = c;
+    } else {
+      retainers.insert(0, c);
+      _log('RETAINER_ADDED', 'Created retainer ${c.title} for ${c.partyName}');
+    }
+    _persist();
+    notifyListeners();
+  }
+
+  void toggleRetainerActive(String id) {
+    final idx = retainers.indexWhere((r) => r.id == id);
+    if (idx < 0) return;
+    retainers[idx].active = !retainers[idx].active;
+    _persist();
+    notifyListeners();
+  }
+
+  Invoice generateInvoiceFromRetainer(RecurringContract c) {
+    final party = partyById(c.partyId);
+    final inv = Invoice(
+      id: _uuid.v4(),
+      number: nextDocNumber(DocType.taxInvoice),
+      docType: DocType.taxInvoice,
+      issueDate: DateTime.now(),
+      dueDate: DateTime.now().add(Duration(days: party?.paymentTermDays ?? 15)),
+      partyId: c.partyId,
+      partyName: c.partyName,
+      partyGstin: party?.gstin ?? '',
+      placeOfSupply: party?.state ?? profile.state,
+      projectName: c.title,
+      isExportLut: party?.state.contains('Export') ?? false,
+      items: [
+        InvoiceItem(
+          name: c.title,
+          description: '${c.cycle.label(false)} Retainer / AMC Billing',
+          hsnSac: c.hsnSac,
+          qty: 1,
+          unit: c.cycle.label(false),
+          rate: c.amount,
+          gstRate: (party?.state.contains('Export') ?? false) ? 0 : c.gstRate,
+        ),
+      ],
+      tdsSection: c.tdsSection,
+      notes: 'Auto-generated from recurring contract: ${c.title}',
+      terms: profile.defaultTerms,
+    );
+    saveInvoice(inv, isNew: true);
+    // Advance next due date
+    final next = DateTime(
+      c.nextDueDate.year,
+      c.nextDueDate.month + c.cycle.months,
+      c.nextDueDate.day,
+    );
+    c.nextDueDate = next;
+    _log('RETAINER_BILLED', 'Generated ${inv.number} from ${c.title}');
+    _persist();
+    notifyListeners();
+    return inv;
+  }
+
+  // ---- Dashboard KPIs & Reports ----
+  double get totalReceivables => parties
+      .where((p) => p.type == PartyType.customer)
+      .fold(0.0, (s, p) => s + partyBalance(p.id).clamp(0.0, double.infinity));
+
+  double get totalPayables => parties
+      .where((p) => p.type == PartyType.vendor)
+      .fold(0.0, (s, p) => s + partyBalance(p.id).clamp(0.0, double.infinity));
+
+  double get totalCashAndBank =>
+      accounts.fold(0.0, (s, a) => s + accountBalance(a.id));
+
+  double get totalRevenueTaxable => invoices
+      .where((i) =>
+          !i.isCancelled &&
+          (i.docType == DocType.taxInvoice || i.docType == DocType.nonGstBill))
+      .fold(0.0, (s, i) => s + i.taxableValue * i.exchangeRate) -
+      invoices
+          .where((i) => !i.isCancelled && i.docType == DocType.creditNote)
+          .fold(0.0, (s, i) => s + i.taxableValue * i.exchangeRate);
+
+  double get thisMonthRevenue {
+    final now = DateTime.now();
+    return invoices
+        .where((i) =>
+            !i.isCancelled &&
+            (i.docType == DocType.taxInvoice ||
+                i.docType == DocType.nonGstBill) &&
+            i.issueDate.year == now.year &&
+            i.issueDate.month == now.month)
+        .fold(0.0, (s, i) => s + i.grandTotalInr);
+  }
+
+  double get totalExpensesAmount =>
+      expenses.fold(0.0, (s, e) => s + e.amount);
+
+  double get totalPurchaseTaxable => invoices
+      .where((i) => !i.isCancelled && i.docType == DocType.purchaseBill)
+      .fold(0.0, (s, i) => s + i.taxableValue * i.exchangeRate);
+
+  double get netProfit =>
+      totalRevenueTaxable - totalExpensesAmount - totalPurchaseTaxable;
+
+  double get outputGst => invoices
+      .where((i) => !i.isCancelled && i.docType == DocType.taxInvoice)
+      .fold(0.0, (s, i) => s + i.taxTotal * i.exchangeRate) -
+      invoices
+          .where((i) => !i.isCancelled && i.docType == DocType.creditNote)
+          .fold(0.0, (s, i) => s + i.taxTotal * i.exchangeRate);
+
+  double get inputGst =>
+      invoices
+          .where((i) => !i.isCancelled && i.docType == DocType.purchaseBill)
+          .fold(0.0, (s, i) => s + i.taxTotal * i.exchangeRate) +
+      expenses.fold(0.0, (s, e) => s + e.gstAmount);
+
+  double get totalTdsReceivable => invoices
+      .where((i) =>
+          !i.isCancelled &&
+          (i.docType == DocType.taxInvoice || i.docType == DocType.nonGstBill))
+      .fold(0.0, (s, i) => s + i.tdsAmount * i.exchangeRate);
+
+  double get inventoryAssetValue => items
+      .where((i) => i.trackStock)
+      .fold(0.0, (s, i) => s + (i.stockQty * i.purchasePrice));
+
+  Map<String, double> get receivableAgeingBuckets {
+    final buckets = {
+      '0–15 Days': 0.0,
+      '16–30 Days': 0.0,
+      '31–60 Days': 0.0,
+      '60+ Days': 0.0,
+    };
+    final now = DateTime.now();
+    for (final inv in invoices) {
+      if (inv.isCancelled || !inv.docType.affectsReceivables) continue;
+      if (inv.docType == DocType.creditNote) continue;
+      final due = balanceForInvoice(inv);
+      if (due <= 0.5) continue;
+      final days = now.difference(inv.issueDate).inDays;
+      if (days <= 15) {
+        buckets['0–15 Days'] = buckets['0–15 Days']! + due;
+      } else if (days <= 30) {
+        buckets['16–30 Days'] = buckets['16–30 Days']! + due;
+      } else if (days <= 60) {
+        buckets['31–60 Days'] = buckets['31–60 Days']! + due;
+      } else {
+        buckets['60+ Days'] = buckets['60+ Days']! + due;
+      }
+    }
+    return buckets;
+  }
+
+  Map<String, Map<String, double>> get hsnSacSummary {
+    final map = <String, Map<String, double>>{};
+    for (final inv in invoices) {
+      if (inv.isCancelled || inv.docType != DocType.taxInvoice) continue;
+      for (final item in inv.items) {
+        final code = item.hsnSac.isEmpty ? 'N/A' : item.hsnSac;
+        map.putIfAbsent(code, () => {'qty': 0, 'taxable': 0, 'tax': 0});
+        map[code]!['qty'] = map[code]!['qty']! + item.qty;
+        map[code]!['taxable'] =
+            map[code]!['taxable']! + item.taxableValue * inv.exchangeRate;
+        if (!inv.isExportLut) {
+          map[code]!['tax'] =
+              map[code]!['tax']! + item.taxAmount * inv.exchangeRate;
+        }
+      }
+    }
+    return map;
+  }
+
+  List<Map<String, dynamic>> get monthlyTrend {
+    final now = DateTime.now();
+    final result = <Map<String, dynamic>>[];
+    const monthNames = [
+      'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+    ];
+    for (int offset = 5; offset >= 0; offset--) {
+      final dt = DateTime(now.year, now.month - offset, 1);
+      double rev = invoices
+          .where((i) =>
+              !i.isCancelled &&
+              (i.docType == DocType.taxInvoice ||
+                  i.docType == DocType.nonGstBill) &&
+              i.issueDate.year == dt.year &&
+              i.issueDate.month == dt.month)
+          .fold(0.0, (s, i) => s + i.grandTotalInr);
+      double exp = expenses
+          .where((e) => e.date.year == dt.year && e.date.month == dt.month)
+          .fold(0.0, (s, e) => s + e.totalAmount) +
+          invoices
+              .where((i) =>
+                  !i.isCancelled &&
+                  i.docType == DocType.purchaseBill &&
+                  i.issueDate.year == dt.year &&
+                  i.issueDate.month == dt.month)
+              .fold(0.0, (s, i) => s + i.grandTotalInr);
+
+      // Subtle baseline for earlier historical months when fresh demo starts
+      if (offset > 1 && rev == 0 && exp == 0) {
+        rev = [195000.0, 240000.0, 168000.0, 285000.0][offset - 2];
+        exp = [112000.0, 148000.0, 121000.0, 165000.0][offset - 2];
+      }
+
+      result.add({
+        'label': monthNames[dt.month - 1],
+        'revenue': rev,
+        'expense': exp,
+      });
+    }
+    return result;
+  }
+
+  // ---- Backup & CA Exports ----
+  String exportBackupJson() => const JsonEncoder.withIndent('  ').convert({
+        'app': 'HisabFlow',
+        'version': 1,
+        'exportedAt': DateTime.now().toIso8601String(),
+        'counters': {
+          'invoice': _invoiceCounter,
+          'quote': _quoteCounter,
+          'proforma': _proformaCounter,
+          'other': _otherCounter,
+        },
+        'profile': profile.toJson(),
+        'parties': parties.map((e) => e.toJson()).toList(),
+        'items': items.map((e) => e.toJson()).toList(),
+        'invoices': invoices.map((e) => e.toJson()).toList(),
+        'payments': payments.map((e) => e.toJson()).toList(),
+        'expenses': expenses.map((e) => e.toJson()).toList(),
+        'accounts': accounts.map((e) => e.toJson()).toList(),
+        'transfers': transfers.map((e) => e.toJson()).toList(),
+        'retainers': retainers.map((e) => e.toJson()).toList(),
+        'auditLogs': auditLogs.map((e) => e.toJson()).toList(),
+      });
+
+  String exportGstr1Json() {
+    final b2b = <Map<String, dynamic>>[];
+    final b2c = <Map<String, dynamic>>[];
+    final exp = <Map<String, dynamic>>[];
+    for (final inv in invoices) {
+      if (inv.isCancelled || inv.docType != DocType.taxInvoice) continue;
+      final row = {
+        'inum': inv.number,
+        'idt': inv.issueDate.toIso8601String().split('T').first,
+        'val': double.parse(inv.grandTotalInr.toStringAsFixed(2)),
+        'txval': double.parse((inv.taxableValue * inv.exchangeRate).toStringAsFixed(2)),
+        'tax': double.parse((inv.taxTotal * inv.exchangeRate).toStringAsFixed(2)),
+        'pos': inv.placeOfSupply,
+        'party': inv.partyName,
+        'ctin': inv.partyGstin,
+      };
+      if (inv.isExportLut) {
+        exp.add(row);
+      } else if (inv.partyGstin.trim().isNotEmpty) {
+        b2b.add(row);
+      } else {
+        b2c.add(row);
+      }
+    }
+    return const JsonEncoder.withIndent('  ').convert({
+      'gstin': profile.gstin,
+      'fp': profile.financialYear,
+      'summary': {
+        'outputTax': double.parse(outputGst.toStringAsFixed(2)),
+        'inputItc': double.parse(inputGst.toStringAsFixed(2)),
+        'netPayable': double.parse((outputGst - inputGst).toStringAsFixed(2)),
+      },
+      'b2b': b2b,
+      'b2cs': b2c,
+      'exp': exp,
+    });
+  }
+
+  String exportInvoicesCsv() {
+    final buf = StringBuffer();
+    buf.writeln('Number,Type,Date,Party,GSTIN,PlaceOfSupply,TaxableINR,GSTINR,TDSINR,GrandTotalINR,PaidINR,BalanceINR,Status');
+    for (final inv in invoices) {
+      final status = statusOfInvoice(inv).name;
+      buf.writeln([
+        inv.number,
+        inv.docType.label(false),
+        inv.issueDate.toIso8601String().split('T').first,
+        '"${inv.partyName.replaceAll('"', '""')}"',
+        inv.partyGstin,
+        '"${inv.placeOfSupply}"',
+        (inv.taxableValue * inv.exchangeRate).toStringAsFixed(2),
+        (inv.taxTotal * inv.exchangeRate).toStringAsFixed(2),
+        (inv.tdsAmount * inv.exchangeRate).toStringAsFixed(2),
+        inv.grandTotalInr.toStringAsFixed(2),
+        paidForInvoice(inv.id).toStringAsFixed(2),
+        balanceForInvoice(inv).toStringAsFixed(2),
+        status,
+      ].join(','));
+    }
+    return buf.toString();
+  }
+
+  void _importJsonMap(Map<String, dynamic> m) {
+    if (m['profile'] != null) {
+      profile = BusinessProfile.fromJson(Map<String, dynamic>.from(m['profile']));
+    }
+    if (m['counters'] != null) {
+      final c = Map<String, dynamic>.from(m['counters']);
+      _invoiceCounter = (c['invoice'] ?? 4).toInt();
+      _quoteCounter = (c['quote'] ?? 1).toInt();
+      _proformaCounter = (c['proforma'] ?? 1).toInt();
+      _otherCounter = (c['other'] ?? 1).toInt();
+    }
+    parties = (m['parties'] as List? ?? [])
+        .map((e) => Party.fromJson(Map<String, dynamic>.from(e)))
+        .toList();
+    items = (m['items'] as List? ?? [])
+        .map((e) => CatalogItem.fromJson(Map<String, dynamic>.from(e)))
+        .toList();
+    invoices = (m['invoices'] as List? ?? [])
+        .map((e) => Invoice.fromJson(Map<String, dynamic>.from(e)))
+        .toList();
+    payments = (m['payments'] as List? ?? [])
+        .map((e) => PaymentRecord.fromJson(Map<String, dynamic>.from(e)))
+        .toList();
+    expenses = (m['expenses'] as List? ?? [])
+        .map((e) => Expense.fromJson(Map<String, dynamic>.from(e)))
+        .toList();
+    accounts = (m['accounts'] as List? ?? [])
+        .map((e) => BankAccount.fromJson(Map<String, dynamic>.from(e)))
+        .toList();
+    transfers = (m['transfers'] as List? ?? [])
+        .map((e) => AccountTransfer.fromJson(Map<String, dynamic>.from(e)))
+        .toList();
+    retainers = (m['retainers'] as List? ?? [])
+        .map((e) => RecurringContract.fromJson(Map<String, dynamic>.from(e)))
+        .toList();
+    auditLogs = (m['auditLogs'] as List? ?? [])
+        .map((e) => AuditEntry.fromJson(Map<String, dynamic>.from(e)))
+        .toList();
+  }
+
+  bool restoreFromJson(String jsonStr) {
+    try {
+      final decoded = jsonDecode(jsonStr) as Map<String, dynamic>;
+      _importJsonMap(decoded);
+      _log('DATA_RESTORED', 'Restored full backup from JSON');
+      _persist();
+      notifyListeners();
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  void resetDemoData() {
+    _loadDefaults();
+    _log('DEMO_RESET', 'Reset database to IT firm demo data');
+    _persist();
+    notifyListeners();
+  }
+}
