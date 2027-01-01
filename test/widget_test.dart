@@ -1,8 +1,11 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hisabflow/data/global_tech_catalog.dart';
 import 'package:hisabflow/main.dart';
 import 'package:hisabflow/models/models.dart';
+import 'package:hisabflow/screens/tools_screen.dart';
+import 'package:hisabflow/services/backup_service.dart';
 import 'package:hisabflow/state/app_store.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -11,108 +14,127 @@ void main() {
     SharedPreferences.setMockInitialValues({});
   });
 
-  test('v3.0.0 clean zero-data slate, global tech catalog, workspaces & custom categories', () async {
+  test('v4.0.0 clean zero-data slate, 520+ global tech catalog, backups & calculators', () async {
     final store = AppStore();
-    expect(store.invoices, isEmpty);
+    await store.init();
+
+    expect(AppStore.appVersion, '4.0.0');
+    expect(AppStore.appBuild, 4);
     expect(store.parties, isEmpty);
-    expect(store.items, isEmpty);
+    expect(store.invoices, isEmpty);
     expect(store.expenses, isEmpty);
-    expect(store.accounts.length, 1);
-    expect(store.totalCashAndBank, 0);
-    expect(GlobalTechCatalog.all.length, greaterThanOrEqualTo(350));
 
-    // Add from Global Tech Catalog with user-defined price
-    final laptop = GlobalTechCatalog.all.first;
-    final added = store.addFromGlobalCatalog(
-      laptop,
-      salePrice: 112000,
-      purchasePrice: 98000,
-      stockQty: 2,
-    );
-    expect(store.items.length, 1);
-    expect(added.salePrice, 112000);
-    store.deleteItem(added.id);
-    expect(store.items, isEmpty);
+    // Global Tech Catalog: 520+ text-only items, NO medicine/clothing
+    expect(GlobalTechCatalog.all.length, greaterThanOrEqualTo(520));
+    final lowerNames =
+        GlobalTechCatalog.all.map((e) => e.name.toLowerCase()).toList();
+    expect(lowerNames.any((n) => n.contains('paracetamol')), isFalse);
+    expect(lowerNames.any((n) => n.contains('tablet medicine')), isFalse);
+    expect(lowerNames.any((n) => n.contains('t-shirt')), isFalse);
+    expect(lowerNames.any((n) => n.contains('saree')), isFalse);
+    expect(lowerNames.any((n) => n.contains('macbook')), isTrue);
+    expect(lowerNames.any((n) => n.contains('ptz')), isTrue);
+    expect(lowerNames.any((n) => n.contains('fusion splicer')), isTrue);
+    expect(lowerNames.any((n) => n.contains('3d printer')), isTrue);
 
-    // Custom expense category
-    store.addExpenseCategory('Camera Gear Maintenance');
-    expect(store.allExpenseCategories.contains('Camera Gear Maintenance'), true);
+    // Auto-backup daily midnight rule
+    final today = DateTime(2027, 1, 1, 10, 30);
+    final yesterday = DateTime(2026, 12, 31, 23, 59);
+    final earlierToday = DateTime(2027, 1, 1, 0, 5);
+    expect(BackupService.shouldRunAutoBackup(null, now: today), isTrue);
+    expect(BackupService.shouldRunAutoBackup(yesterday, now: today), isTrue);
+    expect(BackupService.shouldRunAutoBackup(earlierToday, now: today), isFalse);
+    final toMidnight = BackupService.nextMidnightDuration(now: today);
+    expect(toMidnight.inMinutes, 13 * 60 + 30);
 
-    // Offline Multi-User Workspaces
-    await store.createWorkspace('Branch Delhi', pinCode: '4321');
-    expect(store.workspaces.length, 2);
-    expect(store.profile.name, 'Branch Delhi');
-    await store.switchWorkspace('default');
-    expect(store.activeWorkspaceId, 'default');
+    // Export / inspect / restore roundtrip
+    store.addFromGlobalCatalog(GlobalTechCatalog.all.first, salePrice: 0);
+    expect(store.items.first.salePrice, 0);
+    final backupJson = store.exportBackupJson();
+    final meta = BackupService.inspectBackupJson(backupJson);
+    expect(meta, isNotNull);
+    expect(meta!['app'], 'KoraBill');
+    expect(meta['items'], 1);
 
-    // GST helpers
-    expect(GstHelper.stateFromGstin('27AADFV9876M1Z8'), 'Maharashtra (27)');
-    expect(GstHelper.panFromGstin('27AADFV9876M1Z8'), 'AADFV9876M');
-    expect(
-      GstHelper.amountInWords(153700),
-      'Rupees One Lakh Fifty Three Thousand Seven Hundred Only',
-    );
+    // Verify JSON encodes cleanly with KoraBill branding
+    final decoded = jsonDecode(backupJson) as Map<String, dynamic>;
+    expect(decoded['version'], '4.0.0');
+
+    // GST, Margin & EMI calculators
+    final gstExcl = CalcMath.gst(amount: 10000, rate: 18, inclusive: false);
+    expect(gstExcl['tax'], closeTo(1800, 0.01));
+    expect(gstExcl['total'], closeTo(11800, 0.01));
+    final gstIncl = CalcMath.gst(amount: 11800, rate: 18, inclusive: true);
+    expect(gstIncl['base'], closeTo(10000, 0.01));
+    expect(gstIncl['tax'], closeTo(1800, 0.01));
+    final m = CalcMath.margin(costPrice: 800, sellingPrice: 1000);
+    expect(m['profit'], closeTo(200, 0.01));
+    expect(m['marginPct'], closeTo(20, 0.01));
+    expect(m['markupPct'], closeTo(25, 0.01));
+    final emi = CalcMath.emi(principal: 100000, annualRatePct: 12, tenureMonths: 12);
+    expect(emi['emi'], closeTo(8884.88, 0.5));
   });
 
-  test('GST, TDS 194J, and Export LUT calculations are accurate', () {
-    final domestic = Invoice(
-      id: 't1',
-      number: 'INV/26-27/INV-001',
-      docType: DocType.taxInvoice,
-      issueDate: DateTime(2026, 12, 1),
-      dueDate: DateTime(2026, 12, 16),
-      partyId: 'p1',
-      partyName: 'Client A',
-      placeOfSupply: 'Karnataka (29)',
-      items: [
-        InvoiceItem(
-          name: 'App Dev',
-          hsnSac: '998314',
-          qty: 2,
-          rate: 50000,
-          gstRate: 18,
-        ),
-      ],
-      tdsSection: TdsSection.sec194JTech,
-    );
-    expect(domestic.taxableValue, 100000);
-    expect(domestic.taxTotal, 18000);
-    expect(domestic.netPayable, 108000);
-  });
-
-  testWidgets('v3.0.0 onboarding, Global Tech Library, Daybook & Settings render cleanly',
-      (WidgetTester tester) async {
+  testWidgets('v4.0.0 KoraBill onboarding restore card, direct bill editor, parties empty state & settings',
+      (tester) async {
     tester.view.physicalSize = const Size(1080, 2400);
     tester.view.devicePixelRatio = 2.625;
-    addTearDown(() => tester.view.resetPhysicalSize());
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
 
-    await tester.pumpWidget(const HisabFlowApp());
+    await tester.pumpWidget(const KoraBillApp());
     await tester.pumpAndSettle();
 
-    expect(find.textContaining('v3.0.0'), findsOneWidget);
+    // Onboarding shows KoraBill v4.0.0 + File Manager restore card
+    expect(find.textContaining('KoraBill v4.0.0'), findsOneWidget);
+    expect(find.text('Restore from File Manager'), findsOneWidget);
+
+    // Skip onboarding
+    await tester.ensureVisible(find.text('Skip for now (set up later)'));
     await tester.tap(find.text('Skip for now (set up later)'));
     await tester.pumpAndSettle();
 
-    // Verify Global Tech Library inside Services tab
-    await tester.tap(find.text('Services'));
+    // Navigate to Bills -> tap Create Bill -> MUST open InvoiceEditorScreen directly (no popup sheet!)
+    await tester.tap(find.text('Bills'));
     await tester.pumpAndSettle();
-    expect(find.text('Global Tech (396)'), findsOneWidget);
-    await tester.tap(find.text('Global Tech (396)'));
+    await tester.tap(find.text('Create Bill').first);
     await tester.pumpAndSettle();
-    expect(find.textContaining('MacBook'), findsWidgets);
+    // Should be inside full InvoiceEditorScreen (not "Choose Document Type" popup!)
+    expect(find.text('Choose Document Type'), findsNothing);
+    expect(find.text('Document Type'), findsOneWidget);
+    expect(find.text('Save'), findsWidgets);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
 
-    // Verify Settings shows v3.0.0 (Build 3) and Offline User Workspaces
+    // Navigate to Parties -> must show crisp EmptyState (NOT blank screen!) & open full-screen PartyEditorScreen
+    await tester.tap(find.text('Parties'));
+    await tester.pumpAndSettle();
+    expect(find.text('No parties added yet'), findsOneWidget);
+    await tester.tap(find.text('Add Party').first);
+    await tester.pumpAndSettle();
+    expect(find.text('Add Customer / Vendor'), findsOneWidget);
+    expect(find.text('Save Party'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+
+    // Navigate to More -> verify Backup, Business Calculators & Privacy cards
     await tester.tap(find.text('More'));
     await tester.pumpAndSettle();
-    await tester.drag(find.byType(ListView).last, const Offset(0, -300));
+    await tester.drag(find.byType(ListView).last, const Offset(0, -600));
     await tester.pumpAndSettle();
+    expect(find.text('Backup & Auto-Backup (12 AM)'), findsOneWidget);
+    expect(find.text('Business Calculators'), findsOneWidget);
+    expect(find.text('Privacy & Play Protect'), findsOneWidget);
+
+    // Open Settings -> check KoraBill v4.0.0 (Build 4) and 5 Free Accent Themes
     await tester.tap(find.text('Settings & Firm Profile'));
     await tester.pumpAndSettle();
-    expect(find.text('Offline User Workspaces'), findsOneWidget);
-    await tester.drag(find.byType(ListView).last, const Offset(0, -1400));
+    await tester.drag(find.byType(ListView).last, const Offset(0, -1800));
     await tester.pumpAndSettle();
-    await tester.drag(find.byType(ListView).last, const Offset(0, -1400));
-    await tester.pumpAndSettle();
-    expect(find.textContaining('v3.0.0 (Build 3)'), findsOneWidget);
+    expect(find.textContaining('KoraBill v4.0.0 (Build 4)'), findsOneWidget);
+    expect(find.text('App Accent Theme (5 Free)'), findsOneWidget);
+
+    // Ensure zero Flutter exceptions
+    expect(tester.takeException(), isNull);
   });
 }

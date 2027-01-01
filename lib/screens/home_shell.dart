@@ -1,5 +1,7 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../services/backup_service.dart';
 import '../state/app_store.dart';
 import '../theme/app_theme.dart';
 import 'dashboard_screen.dart';
@@ -16,13 +18,48 @@ class HomeShell extends StatefulWidget {
   State<HomeShell> createState() => _HomeShellState();
 }
 
-class _HomeShellState extends State<HomeShell> {
+class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   int _index = 0;
   final _pinController = TextEditingController();
   String? _pinError;
+  Timer? _midnightTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _scheduleMidnightBackup();
+  }
+
+  void _scheduleMidnightBackup() {
+    _midnightTimer?.cancel();
+    final wait = BackupService.nextMidnightDuration() +
+        const Duration(seconds: 3);
+    _midnightTimer = Timer(wait, () async {
+      if (!mounted) return;
+      final store = context.read<AppStore>();
+      if (store.isOnboarded && store.autoBackupEnabled) {
+        await store.runAutoBackupIfDue();
+      }
+      _scheduleMidnightBackup();
+    });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && mounted) {
+      final store = context.read<AppStore>();
+      if (store.isOnboarded && store.autoBackupEnabled) {
+        store.runAutoBackupIfDue();
+      }
+      _scheduleMidnightBackup();
+    }
+  }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _midnightTimer?.cancel();
     _pinController.dispose();
     super.dispose();
   }

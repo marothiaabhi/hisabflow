@@ -165,11 +165,22 @@ class _PartiesScreenState extends State<PartiesScreen> {
           ),
           const Divider(height: 1),
           Expanded(
-            child: ListView.builder(
-              key: const PageStorageKey('parties_list_scroll'),
-              padding: const EdgeInsets.fromLTRB(14, 10, 14, 96),
-              itemCount: list.length,
-              itemBuilder: (_, idx) {
+            child: list.isEmpty
+                ? EmptyState(
+                    icon: Icons.people_outline_rounded,
+                    title: s.t('No parties added yet', 'अभी कोई पार्टी नहीं जोड़ी'),
+                    subtitle: s.t(
+                      'Add your customers or vendors to track GST bills, payments, and ledger balances.',
+                      'GST बिल, पेमेंट और उधार खाता ट्रैक करने के लिए ग्राहक या वेंडर जोड़ें।',
+                    ),
+                    actionLabel: s.addParty,
+                    onAction: () => showPartyEditorSheet(context, store),
+                  )
+                : ListView.builder(
+                    key: const PageStorageKey('parties_list_scroll'),
+                    padding: const EdgeInsets.fromLTRB(14, 10, 14, 96),
+                    itemCount: list.length,
+                    itemBuilder: (_, idx) {
                 final p = list[idx];
                 final bal = store.partyBalance(p.id);
                 final isCust = p.type == PartyType.customer;
@@ -256,153 +267,300 @@ Future<Party?> showPartyEditorSheet(
   Party? existing,
   PartyType defaultType = PartyType.customer,
 }) {
-  final s = store.s;
-  final nameCtrl = TextEditingController(text: existing?.name ?? '');
-  final contactCtrl =
-      TextEditingController(text: existing?.contactPerson ?? '');
-  final phoneCtrl = TextEditingController(text: existing?.phone ?? '');
-  final emailCtrl = TextEditingController(text: existing?.email ?? '');
-  final gstCtrl = TextEditingController(text: existing?.gstin ?? '');
-  final addrCtrl = TextEditingController(text: existing?.address ?? '');
-  final openBalCtrl = TextEditingController(
-    text: (existing?.openingBalance ?? 0).toStringAsFixed(0),
-  );
-  PartyType type = existing?.type ?? defaultType;
-  String state = existing?.state ?? store.profile.state;
-
-  return showModalBottomSheet<Party>(
-    context: context,
-    isScrollControlled: true,
-    showDragHandle: true,
-    backgroundColor: AppColors.surface,
-    builder: (ctx) => StatefulBuilder(
-      builder: (ctx, setSheet) => Padding(
-        padding: EdgeInsets.fromLTRB(
-            16, 0, 16, MediaQuery.of(ctx).viewInsets.bottom + 16),
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                existing == null ? s.addParty : s.edit,
-                style:
-                    const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
-              ),
-              const SizedBox(height: 10),
-              SegmentedButton<PartyType>(
-                segments: [
-                  ButtonSegment(
-                      value: PartyType.customer, label: Text(s.customers)),
-                  ButtonSegment(
-                      value: PartyType.vendor, label: Text(s.vendors)),
-                ],
-                selected: {type},
-                onSelectionChanged: (v) => setSheet(() => type = v.first),
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: nameCtrl,
-                decoration: InputDecoration(
-                    labelText: s.t('Company / Party Name', 'कंपनी / पार्टी नाम')),
-              ),
-              const SizedBox(height: 8),
-              Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: contactCtrl,
-                      decoration: InputDecoration(
-                          labelText: s.t('Contact Person', 'संपर्क व्यक्ति')),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: TextField(
-                      controller: phoneCtrl,
-                      keyboardType: TextInputType.phone,
-                      decoration: InputDecoration(
-                          labelText: s.t('Phone / WhatsApp', 'फ़ोन / WhatsApp')),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: gstCtrl,
-                      textCapitalization: TextCapitalization.characters,
-                      decoration: const InputDecoration(labelText: 'GSTIN'),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: TextField(
-                      controller: openBalCtrl,
-                      keyboardType: TextInputType.number,
-                      decoration: InputDecoration(
-                        labelText: s.t('Opening Bal (₹)', 'ओपनिंग बैलेंस'),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              DropdownButtonFormField<String>(
-                initialValue: indianStates.contains(state)
-                    ? state
-                    : store.profile.state,
-                isExpanded: true,
-                decoration: InputDecoration(labelText: s.t('State', 'राज्य')),
-                items: indianStates
-                    .map((st) => DropdownMenuItem(value: st, child: Text(st)))
-                    .toList(),
-                onChanged: (v) {
-                  if (v != null) setSheet(() => state = v);
-                },
-              ),
-              const SizedBox(height: 8),
-              TextField(
-                controller: emailCtrl,
-                decoration: const InputDecoration(labelText: 'Email'),
-              ),
-              const SizedBox(height: 8),
-              TextField(
-                controller: addrCtrl,
-                decoration: InputDecoration(labelText: s.t('Address', 'पता')),
-              ),
-              const SizedBox(height: 14),
-              SizedBox(
-                width: double.infinity,
-                child: FilledButton(
-                  onPressed: () {
-                    if (nameCtrl.text.trim().isEmpty) return;
-                    final party = Party(
-                      id: existing?.id ?? const Uuid().v4(),
-                      name: nameCtrl.text.trim(),
-                      contactPerson: contactCtrl.text.trim(),
-                      type: type,
-                      phone: phoneCtrl.text.trim(),
-                      email: emailCtrl.text.trim(),
-                      gstin: gstCtrl.text.trim().toUpperCase(),
-                      state: state,
-                      address: addrCtrl.text.trim(),
-                      openingBalance:
-                          double.tryParse(openBalCtrl.text.trim()) ?? 0,
-                      paymentTermDays: existing?.paymentTermDays ?? 15,
-                    );
-                    store.saveParty(party);
-                    Navigator.pop(ctx, party);
-                  },
-                  child: Text(s.save),
-                ),
-              ),
-            ],
-          ),
-        ),
+  return Navigator.push<Party>(
+    context,
+    MaterialPageRoute(
+      builder: (_) => PartyEditorScreen(
+        existing: existing,
+        defaultType: defaultType,
       ),
     ),
   );
+}
+
+class PartyEditorScreen extends StatefulWidget {
+  final Party? existing;
+  final PartyType defaultType;
+
+  const PartyEditorScreen({
+    super.key,
+    this.existing,
+    this.defaultType = PartyType.customer,
+  });
+
+  @override
+  State<PartyEditorScreen> createState() => _PartyEditorScreenState();
+}
+
+class _PartyEditorScreenState extends State<PartyEditorScreen> {
+  late final TextEditingController _nameCtrl;
+  late final TextEditingController _contactCtrl;
+  late final TextEditingController _phoneCtrl;
+  late final TextEditingController _emailCtrl;
+  late final TextEditingController _gstCtrl;
+  late final TextEditingController _addrCtrl;
+  late final TextEditingController _openBalCtrl;
+  late final TextEditingController _termCtrl;
+  late PartyType _type;
+  late String _state;
+  String? _nameError;
+
+  @override
+  void initState() {
+    super.initState();
+    final e = widget.existing;
+    final store = context.read<AppStore>();
+    _nameCtrl = TextEditingController(text: e?.name ?? '');
+    _contactCtrl = TextEditingController(text: e?.contactPerson ?? '');
+    _phoneCtrl = TextEditingController(text: e?.phone ?? '');
+    _emailCtrl = TextEditingController(text: e?.email ?? '');
+    _gstCtrl = TextEditingController(text: e?.gstin ?? '');
+    _addrCtrl = TextEditingController(text: e?.address ?? '');
+    _openBalCtrl = TextEditingController(
+      text: e == null || e.openingBalance == 0
+          ? ''
+          : e.openingBalance.toStringAsFixed(0),
+    );
+    _termCtrl = TextEditingController(text: '${e?.paymentTermDays ?? 15}');
+    _type = e?.type ?? widget.defaultType;
+    _state = (e != null && indianStates.contains(e.state))
+        ? e.state
+        : store.profile.state;
+  }
+
+  @override
+  void dispose() {
+    _nameCtrl.dispose();
+    _contactCtrl.dispose();
+    _phoneCtrl.dispose();
+    _emailCtrl.dispose();
+    _gstCtrl.dispose();
+    _addrCtrl.dispose();
+    _openBalCtrl.dispose();
+    _termCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final store = context.watch<AppStore>();
+    final s = store.s;
+    final isEdit = widget.existing != null;
+
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(isEdit
+            ? s.t('Edit Party', 'पार्टी बदलें')
+            : s.t('Add Customer / Vendor', 'नई पार्टी जोड़ें')),
+        actions: [
+          TextButton.icon(
+            onPressed: () => _save(store),
+            icon: const Icon(Icons.check_rounded, size: 18),
+            label: Text(s.save),
+          ),
+          const SizedBox(width: 6),
+        ],
+      ),
+      body: ListView(
+        padding: const EdgeInsets.all(14),
+        children: [
+          SegmentedButton<PartyType>(
+            segments: [
+              ButtonSegment(
+                value: PartyType.customer,
+                icon: const Icon(Icons.person_outline_rounded, size: 18),
+                label: Text(s.customers),
+              ),
+              ButtonSegment(
+                value: PartyType.vendor,
+                icon: const Icon(Icons.storefront_outlined, size: 18),
+                label: Text(s.vendors),
+              ),
+            ],
+            selected: {_type},
+            onSelectionChanged: (v) => setState(() => _type = v.first),
+          ),
+          const SizedBox(height: 14),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  TextField(
+                    controller: _nameCtrl,
+                    textCapitalization: TextCapitalization.words,
+                    decoration: InputDecoration(
+                      labelText: s.t(
+                        'Company / Party Name *',
+                        'कंपनी / पार्टी नाम *',
+                      ),
+                      prefixIcon: const Icon(Icons.business_outlined, size: 19),
+                      errorText: _nameError,
+                    ),
+                    onChanged: (_) {
+                      if (_nameError != null) setState(() => _nameError = null);
+                    },
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: _contactCtrl,
+                          decoration: InputDecoration(
+                            labelText:
+                                s.t('Contact Person', 'संपर्क व्यक्ति'),
+                            isDense: true,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: TextField(
+                          controller: _phoneCtrl,
+                          keyboardType: TextInputType.phone,
+                          decoration: InputDecoration(
+                            labelText:
+                                s.t('Phone / WhatsApp', 'फ़ोन / WhatsApp'),
+                            isDense: true,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: _gstCtrl,
+                    textCapitalization: TextCapitalization.characters,
+                    decoration: InputDecoration(
+                      labelText: s.t(
+                        'GSTIN (auto-selects State)',
+                        'GSTIN (राज्य अपने-आप चुनेगा)',
+                      ),
+                      isDense: true,
+                      prefixIcon:
+                          const Icon(Icons.verified_outlined, size: 18),
+                    ),
+                    onChanged: (v) {
+                      final st = GstHelper.stateFromGstin(v);
+                      if (st != null && mounted) {
+                        setState(() => _state = st);
+                      }
+                    },
+                  ),
+                  const SizedBox(height: 10),
+                  DropdownButtonFormField<String>(
+                    initialValue: indianStates.contains(_state)
+                        ? _state
+                        : store.profile.state,
+                    isExpanded: true,
+                    decoration: InputDecoration(
+                      labelText: s.t('State / Place of Supply', 'राज्य'),
+                      isDense: true,
+                    ),
+                    items: indianStates
+                        .map((st) =>
+                            DropdownMenuItem(value: st, child: Text(st)))
+                        .toList(),
+                    onChanged: (v) {
+                      if (v != null) setState(() => _state = v);
+                    },
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: _openBalCtrl,
+                          keyboardType: const TextInputType.numberWithOptions(
+                              decimal: true),
+                          decoration: InputDecoration(
+                            labelText:
+                                s.t('Opening Bal (₹)', 'ओपनिंग बैलेंस (₹)'),
+                            hintText: '0',
+                            isDense: true,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: TextField(
+                          controller: _termCtrl,
+                          keyboardType: TextInputType.number,
+                          decoration: InputDecoration(
+                            labelText:
+                                s.t('Credit Days', 'क्रेडिट दिन'),
+                            isDense: true,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: _emailCtrl,
+                    keyboardType: TextInputType.emailAddress,
+                    decoration: const InputDecoration(
+                      labelText: 'Email',
+                      isDense: true,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: _addrCtrl,
+                    maxLines: 2,
+                    decoration: InputDecoration(
+                      labelText: s.t('Billing Address', 'बिलिंग पता'),
+                      isDense: true,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 18),
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton.icon(
+              onPressed: () => _save(store),
+              icon: const Icon(Icons.save_rounded, size: 19),
+              label: Text(
+                isEdit
+                    ? s.t('Update Party', 'पार्टी अपडेट करें')
+                    : s.t('Save Party', 'पार्टी सेव करें'),
+              ),
+            ),
+          ),
+          const SizedBox(height: 24),
+        ],
+      ),
+    );
+  }
+
+  void _save(AppStore store) {
+    final name = _nameCtrl.text.trim();
+    if (name.isEmpty) {
+      setState(() {
+        _nameError = store.s
+            .t('Please enter party name', 'कृपया पार्टी का नाम लिखें');
+      });
+      return;
+    }
+    final party = Party(
+      id: widget.existing?.id ?? const Uuid().v4(),
+      name: name,
+      contactPerson: _contactCtrl.text.trim(),
+      type: _type,
+      phone: _phoneCtrl.text.trim(),
+      email: _emailCtrl.text.trim(),
+      gstin: _gstCtrl.text.trim().toUpperCase(),
+      state: _state,
+      address: _addrCtrl.text.trim(),
+      openingBalance: double.tryParse(_openBalCtrl.text.trim()) ?? 0,
+      paymentTermDays: int.tryParse(_termCtrl.text.trim()) ?? 15,
+    );
+    store.saveParty(party);
+    Navigator.pop(context, party);
+  }
 }

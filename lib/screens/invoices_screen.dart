@@ -49,7 +49,7 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
       ),
       floatingActionButton: FloatingActionButton.extended(
         heroTag: 'fab_invoices',
-        onPressed: () => _openCreatePicker(context, s),
+        onPressed: () => _openDirectBill(context),
         icon: const Icon(Icons.add_rounded),
         label: Text(s.createBill),
       ),
@@ -141,7 +141,7 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
                       'फ़िल्टर बदलें या नया GST बिल बनाएँ।',
                     ),
                     actionLabel: s.createBill,
-                    onAction: () => _openCreatePicker(context, s),
+                    onAction: () => _openDirectBill(context),
                   )
                 : ListView.builder(
                     // Preserves scroll position when returning from payment/detail screen!
@@ -359,53 +359,12 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
     );
   }
 
-  void _openCreatePicker(BuildContext context, dynamic s) {
-    showModalBottomSheet(
-      context: context,
-      showDragHandle: true,
-      backgroundColor: AppColors.surface,
-      builder: (_) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                s.t('Choose Document Type', 'बिल / दस्तावेज़ का प्रकार चुनें'),
-                style:
-                    const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
-              ),
-              const SizedBox(height: 12),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: DocType.values.map((t) {
-                  return ActionChip(
-                    avatar: Icon(
-                      t.isPurchaseLike
-                          ? Icons.shopping_bag_outlined
-                          : Icons.description_outlined,
-                      size: 16,
-                      color: t.isPurchaseLike
-                          ? AppColors.danger
-                          : AppColors.primary,
-                    ),
-                    label: Text(t.label(s.isHi)),
-                    onPressed: () {
-                      Navigator.pop(context);
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => InvoiceEditorScreen(initialType: t),
-                        ),
-                      );
-                    },
-                  );
-                }).toList(),
-              ),
-            ],
-          ),
+  void _openDirectBill(BuildContext context) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => const InvoiceEditorScreen(
+          initialType: DocType.taxInvoice,
         ),
       ),
     );

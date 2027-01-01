@@ -1,4 +1,4 @@
-package com.hisabflow.hisabflow
+package com.korabill.app
 
 import io.flutter.embedding.android.FlutterActivity
 

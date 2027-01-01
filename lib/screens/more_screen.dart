@@ -3,11 +3,14 @@ import 'package:provider/provider.dart';
 import '../state/app_store.dart';
 import '../theme/app_theme.dart';
 import '../widgets/common_widgets.dart';
+import 'backup_screen.dart';
 import 'cash_bank_screen.dart';
 import 'expenses_screen.dart';
+import 'privacy_screen.dart';
 import 'recurring_screen.dart';
 import 'reports_screen.dart';
 import 'settings_screen.dart';
+import 'tools_screen.dart';
 
 class MoreScreen extends StatelessWidget {
   const MoreScreen({super.key});
@@ -148,8 +151,46 @@ class MoreScreen extends StatelessWidget {
             page: const ReportsScreen(),
           ),
           const SizedBox(height: 14),
-          SectionHeader(title: s.t('Preferences & Data', 'सेटिंग्स और डेटा')),
+          SectionHeader(title: s.t('Tools, Backup & Security', 'टूल्स, बैकअप और सुरक्षा')),
           const SizedBox(height: 6),
+          _menuCard(
+            context,
+            icon: Icons.backup_rounded,
+            color: AppColors.success,
+            bg: AppColors.successLight,
+            title: s.t('Backup & Auto-Backup (12 AM)', 'बैकअप और ऑटो-बैकअप (12 AM)'),
+            subtitle: s.t(
+              'Manual file backup, daily midnight auto-save & restore',
+              'फ़ाइल बैकअप, रोज़ रात 12 बजे ऑटो-सेव और रीस्टोर',
+            ),
+            trailingText: store.autoBackupEnabled ? 'ON' : 'OFF',
+            page: const BackupScreen(),
+          ),
+          _menuCard(
+            context,
+            icon: Icons.calculate_outlined,
+            color: AppColors.info,
+            bg: AppColors.infoLight,
+            title: s.t('Business Calculators', 'बिज़नेस कैलकुलेटर'),
+            subtitle: s.t(
+              'Offline GST, Profit Margin & Business Loan EMI',
+              'ऑफ़लाइन GST, प्रॉफ़िट मार्जिन और लोन EMI',
+            ),
+            trailingText: '3',
+            page: const ToolsScreen(),
+          ),
+          _menuCard(
+            context,
+            icon: Icons.verified_user_outlined,
+            color: AppColors.accent,
+            bg: AppColors.accentLight,
+            title: s.t('Privacy & Play Protect', 'प्राइवेसी और सुरक्षा'),
+            subtitle: s.t(
+              'Zero tracking, offline policy & Data Safety info',
+              'ज़ीरो ट्रैकिंग, ऑफ़लाइन पॉलिसी और डेटा सुरक्षा',
+            ),
+            page: const PrivacyScreen(),
+          ),
           _menuCard(
             context,
             icon: Icons.settings_outlined,
@@ -157,8 +198,8 @@ class MoreScreen extends StatelessWidget {
             bg: AppColors.surfaceMuted,
             title: s.settingsTitle,
             subtitle: s.t(
-              'GSTIN, LUT, UPI QR, Bank details, PIN lock, Backup',
-              'GSTIN, LUT, UPI QR, बैंक, पिन लॉक और बैकअप',
+              'GSTIN, Themes, UPI QR, Bank details, PIN lock',
+              'GSTIN, थीम, UPI QR, बैंक और पिन लॉक',
             ),
             page: const SettingsScreen(),
           ),

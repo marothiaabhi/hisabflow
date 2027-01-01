@@ -118,7 +118,7 @@ class PdfService {
                 pw.Text('UPI: ${profile.upiId}', style: const pw.TextStyle(fontSize: 7)),
               ],
               pw.SizedBox(height: 8),
-              pw.Text('Thank you! Powered by HisabFlow', style: const pw.TextStyle(fontSize: 6.5)),
+              pw.Text('Thank you! Powered by KoraBill', style: const pw.TextStyle(fontSize: 6.5)),
             ],
           ),
         ),
@@ -507,7 +507,7 @@ class PdfService {
           pw.SizedBox(height: 10),
           pw.Center(
             child: pw.Text(
-              'Generated offline with HisabFlow v3.0.0',
+              'Generated offline with KoraBill v4.0.0',
               style: const pw.TextStyle(fontSize: 7, color: PdfColors.grey500),
             ),
           ),

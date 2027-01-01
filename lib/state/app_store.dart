@@ -5,6 +5,7 @@ import 'package:uuid/uuid.dart';
 import '../data/global_tech_catalog.dart';
 import '../l10n/app_strings.dart';
 import '../models/models.dart';
+import '../services/backup_service.dart';
 
 enum InvoiceStatus { paid, partial, unpaid, overdue, cancelled, draft }
 
@@ -86,13 +87,18 @@ class GstHelper {
 }
 
 class AppStore extends ChangeNotifier {
-  static const String appVersion = '3.0.0';
-  static const int appBuild = 3;
+  static const String appVersion = '4.0.0';
+  static const int appBuild = 4;
   static const _storageKeyV2 = 'hisabflow_db_v2';
   static const _workspacesKey = 'hisabflow_workspaces_v3';
   static const _activeWsKey = 'hisabflow_active_ws_v3';
   static const _langKey = 'hisabflow_lang_v2';
   static const _onboardKey = 'hisabflow_onboarded_v2';
+  static const _accentKey = 'korabill_accent_v4';
+  static const _autoBackupKey = 'korabill_auto_backup_v4';
+  static const _retentionKey = 'korabill_backup_retention_v4';
+  static const _lastAutoBackupAtKey = 'korabill_last_auto_backup_at_v4';
+  static const _lastAutoBackupPathKey = 'korabill_last_auto_backup_path_v4';
   final _uuid = const Uuid();
 
   String _wsStorageKey(String wsId) =>
@@ -102,6 +108,13 @@ class AppStore extends ChangeNotifier {
   bool get loaded => _loaded;
 
   bool isOnboarded = false;
+
+  int accentThemeIndex = 0;
+  bool autoBackupEnabled = true;
+  int backupRetentionDays = 15;
+  DateTime? lastAutoBackupAt;
+  String? lastAutoBackupPath;
+  bool _backupInFlight = false;
 
   AppLang _lang = AppLang.en;
   AppLang get lang => _lang;
@@ -203,6 +216,14 @@ class AppStore extends ChangeNotifier {
       final savedLang = prefs.getString(_langKey);
       if (savedLang == 'hi') _lang = AppLang.hi;
       isOnboarded = prefs.getBool(_onboardKey) ?? false;
+      accentThemeIndex = (prefs.getInt(_accentKey) ?? 0).clamp(0, 4);
+      autoBackupEnabled = prefs.getBool(_autoBackupKey) ?? true;
+      backupRetentionDays = prefs.getInt(_retentionKey) ?? 15;
+      final lastAtStr = prefs.getString(_lastAutoBackupAtKey);
+      if (lastAtStr != null && lastAtStr.isNotEmpty) {
+        lastAutoBackupAt = DateTime.tryParse(lastAtStr);
+      }
+      lastAutoBackupPath = prefs.getString(_lastAutoBackupPathKey);
 
       final wsRaw = prefs.getString(_workspacesKey);
       if (wsRaw != null && wsRaw.isNotEmpty) {
@@ -234,6 +255,10 @@ class AppStore extends ChangeNotifier {
     }
     _loaded = true;
     notifyListeners();
+    // Run daily 12:00 AM catch-up auto-backup if due and user has real data
+    if (isOnboarded && autoBackupEnabled) {
+      runAutoBackupIfDue();
+    }
   }
 
   Future<void> _persist() async {
@@ -250,7 +275,76 @@ class AppStore extends ChangeNotifier {
       await prefs.setString(_activeWsKey, activeWorkspaceId);
       await prefs.setString(_langKey, _lang.name);
       await prefs.setBool(_onboardKey, isOnboarded);
+      await prefs.setInt(_accentKey, accentThemeIndex);
+      await prefs.setBool(_autoBackupKey, autoBackupEnabled);
+      await prefs.setInt(_retentionKey, backupRetentionDays);
+      if (lastAutoBackupAt != null) {
+        await prefs.setString(
+            _lastAutoBackupAtKey, lastAutoBackupAt!.toIso8601String());
+      }
+      if (lastAutoBackupPath != null) {
+        await prefs.setString(_lastAutoBackupPathKey, lastAutoBackupPath!);
+      }
     } catch (_) {}
+  }
+
+  // ---- v4.0.0 Theme & Auto-Backup Controls ----
+  void setAccentTheme(int index) {
+    accentThemeIndex = index.clamp(0, 4);
+    _persist();
+    notifyListeners();
+  }
+
+  void setAutoBackupEnabled(bool enabled) {
+    autoBackupEnabled = enabled;
+    _persist();
+    notifyListeners();
+  }
+
+  void setBackupRetentionDays(int days) {
+    backupRetentionDays = days.clamp(3, 60);
+    _persist();
+    notifyListeners();
+  }
+
+  Future<BackupFileInfo?> createManualBackup() async {
+    final saved = await BackupService.saveBackupFile(
+      exportBackupJson(),
+      isAuto: false,
+      retentionDays: backupRetentionDays,
+    );
+    if (saved != null) {
+      _log('MANUAL_BACKUP', 'Saved backup file: ${saved.name}');
+      await _persist();
+      notifyListeners();
+    }
+    return saved;
+  }
+
+  Future<BackupFileInfo?> runAutoBackupIfDue({bool force = false}) async {
+    if (!autoBackupEnabled && !force) return null;
+    if (_backupInFlight) return null;
+    if (!force && !BackupService.shouldRunAutoBackup(lastAutoBackupAt)) {
+      return null;
+    }
+    _backupInFlight = true;
+    try {
+      final saved = await BackupService.saveBackupFile(
+        exportBackupJson(),
+        isAuto: true,
+        retentionDays: backupRetentionDays,
+      );
+      if (saved != null) {
+        lastAutoBackupAt = DateTime.now();
+        lastAutoBackupPath = saved.path;
+        _log('AUTO_BACKUP', 'Daily auto-backup saved: ${saved.name}');
+        await _persist();
+        notifyListeners();
+      }
+      return saved;
+    } finally {
+      _backupInFlight = false;
+    }
   }
 
   // ---- Offline Multi-User Workspaces ----
@@ -1004,7 +1098,7 @@ class AppStore extends ChangeNotifier {
   }
 
   String exportBackupJson() => const JsonEncoder.withIndent('  ').convert({
-        'app': 'HisabFlow',
+        'app': 'KoraBill',
         'version': appVersion,
         'workspaceId': activeWorkspaceId,
         'exportedAt': DateTime.now().toIso8601String(),

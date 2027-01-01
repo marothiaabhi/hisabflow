@@ -1,6 +1,74 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+class AccentThemeOption {
+  final String id;
+  final String nameEn;
+  final String nameHi;
+  final Color primary;
+  final Color primaryDark;
+  final Color primaryLight;
+  final Color primaryBorder;
+
+  const AccentThemeOption({
+    required this.id,
+    required this.nameEn,
+    required this.nameHi,
+    required this.primary,
+    required this.primaryDark,
+    required this.primaryLight,
+    required this.primaryBorder,
+  });
+}
+
+const List<AccentThemeOption> appAccentThemes = [
+  AccentThemeOption(
+    id: 'indigo',
+    nameEn: 'Classic Blue',
+    nameHi: 'क्लासिक नीला',
+    primary: Color(0xFF1D4ED8),
+    primaryDark: Color(0xFF1E3A8A),
+    primaryLight: Color(0xFFEFF6FF),
+    primaryBorder: Color(0xFFBFDBFE),
+  ),
+  AccentThemeOption(
+    id: 'emerald',
+    nameEn: 'Emerald Teal',
+    nameHi: 'एमराल्ड टील',
+    primary: Color(0xFF0F766E),
+    primaryDark: Color(0xFF115E59),
+    primaryLight: Color(0xFFF0FDFA),
+    primaryBorder: Color(0xFF99F6E4),
+  ),
+  AccentThemeOption(
+    id: 'violet',
+    nameEn: 'Royal Violet',
+    nameHi: 'रॉयल वॉयलेट',
+    primary: Color(0xFF6D28D9),
+    primaryDark: Color(0xFF4C1D95),
+    primaryLight: Color(0xFFF5F3FF),
+    primaryBorder: Color(0xFFDDD6FE),
+  ),
+  AccentThemeOption(
+    id: 'slate',
+    nameEn: 'Executive Slate',
+    nameHi: 'स्लेट ग्रे',
+    primary: Color(0xFF334155),
+    primaryDark: Color(0xFF0F172A),
+    primaryLight: Color(0xFFF1F5F9),
+    primaryBorder: Color(0xFFCBD5E1),
+  ),
+  AccentThemeOption(
+    id: 'amber',
+    nameEn: 'Saffron Gold',
+    nameHi: 'केसरिया गोल्ड',
+    primary: Color(0xFFB45309),
+    primaryDark: Color(0xFF78350F),
+    primaryLight: Color(0xFFFFFBEB),
+    primaryBorder: Color(0xFFFDE68A),
+  ),
+];
+
 class AppColors {
   static const Color primary = Color(0xFF1D4ED8);
   static const Color primaryDark = Color(0xFF1E3A8A);
@@ -38,20 +106,25 @@ class AppColors {
 }
 
 class AppTheme {
-  static ThemeData light({bool isHindi = false}) {
+  static ThemeData light({bool isHindi = false, int accentIndex = 0}) {
     // 100% offline: never attempt runtime font downloads over HTTP
     GoogleFonts.config.allowRuntimeFetching = false;
 
+    final safeIdx = accentIndex.clamp(0, appAccentThemes.length - 1);
+    final accent = appAccentThemes[safeIdx];
+
     final colorScheme = ColorScheme.fromSeed(
-      seedColor: AppColors.primary,
-      primary: AppColors.primary,
+      seedColor: accent.primary,
+      primary: accent.primary,
       secondary: AppColors.accent,
       surface: AppColors.surface,
       error: AppColors.danger,
       brightness: Brightness.light,
     );
 
+    const fontFamily = 'PlusJakartaSans';
     const fontFallback = <String>[
+      'NotoSansDevanagari',
       'Noto Sans Devanagari',
       'Roboto',
       'sans-serif',
@@ -60,9 +133,10 @@ class AppTheme {
     return ThemeData(
       useMaterial3: true,
       colorScheme: colorScheme,
+      fontFamily: isHindi ? 'NotoSansDevanagari' : fontFamily,
       fontFamilyFallback: fontFallback,
       scaffoldBackgroundColor: AppColors.background,
-      appBarTheme: const AppBarTheme(
+      appBarTheme: AppBarTheme(
         backgroundColor: AppColors.surface,
         foregroundColor: AppColors.textPrimary,
         elevation: 0,
@@ -73,6 +147,7 @@ class AppTheme {
           fontSize: 19,
           fontWeight: FontWeight.w700,
           color: AppColors.textPrimary,
+          fontFamily: isHindi ? 'NotoSansDevanagari' : fontFamily,
           fontFamilyFallback: fontFallback,
         ),
       ),
@@ -99,7 +174,7 @@ class AppTheme {
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(10),
-          borderSide: const BorderSide(color: AppColors.primary, width: 1.5),
+          borderSide: BorderSide(color: accent.primary, width: 1.5),
         ),
         errorBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(10),
@@ -110,7 +185,7 @@ class AppTheme {
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
-          backgroundColor: AppColors.primary,
+          backgroundColor: accent.primary,
           foregroundColor: Colors.white,
           elevation: 0,
           padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 13),
@@ -129,15 +204,15 @@ class AppTheme {
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
-          backgroundColor: AppColors.primary,
+          backgroundColor: accent.primary,
           foregroundColor: Colors.white,
           padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 13),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
           textStyle: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
         ),
       ),
-      floatingActionButtonTheme: const FloatingActionButtonThemeData(
-        backgroundColor: AppColors.primary,
+      floatingActionButtonTheme: FloatingActionButtonThemeData(
+        backgroundColor: accent.primary,
         foregroundColor: Colors.white,
         elevation: 2,
       ),
@@ -148,23 +223,23 @@ class AppTheme {
       ),
       chipTheme: ChipThemeData(
         backgroundColor: AppColors.surface,
-        selectedColor: AppColors.primaryLight,
-        checkmarkColor: AppColors.primary,
+        selectedColor: accent.primaryLight,
+        checkmarkColor: accent.primary,
         side: const BorderSide(color: AppColors.border),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         labelStyle: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w500),
       ),
       navigationBarTheme: NavigationBarThemeData(
         backgroundColor: AppColors.surface,
-        indicatorColor: AppColors.primaryLight,
+        indicatorColor: accent.primaryLight,
         elevation: 2,
         surfaceTintColor: Colors.transparent,
         labelTextStyle: WidgetStateProperty.resolveWith((states) {
           if (states.contains(WidgetState.selected)) {
-            return const TextStyle(
+            return TextStyle(
               fontSize: 11.5,
               fontWeight: FontWeight.w700,
-              color: AppColors.primary,
+              color: accent.primary,
               fontFamilyFallback: fontFallback,
             );
           }
@@ -177,7 +252,7 @@ class AppTheme {
         }),
         iconTheme: WidgetStateProperty.resolveWith((states) {
           if (states.contains(WidgetState.selected)) {
-            return const IconThemeData(color: AppColors.primary, size: 23);
+            return IconThemeData(color: accent.primary, size: 23);
           }
           return const IconThemeData(color: AppColors.textSecondary, size: 22);
         }),

@@ -7,11 +7,11 @@ import 'theme/app_theme.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
-  runApp(const HisabFlowApp());
+  runApp(const KoraBillApp());
 }
 
-class HisabFlowApp extends StatelessWidget {
-  const HisabFlowApp({super.key});
+class KoraBillApp extends StatelessWidget {
+  const KoraBillApp({super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -20,9 +20,12 @@ class HisabFlowApp extends StatelessWidget {
       child: Consumer<AppStore>(
         builder: (context, store, _) {
           return MaterialApp(
-            title: 'HisabFlow — Smart GST Billing',
+            title: 'KoraBill — Smart Offline GST Billing',
             debugShowCheckedModeBanner: false,
-            theme: AppTheme.light(isHindi: store.lang == AppLang.hi),
+            theme: AppTheme.light(
+              isHindi: store.lang == AppLang.hi,
+              accentIndex: store.accentThemeIndex,
+            ),
             home: const HomeShell(),
           );
         },

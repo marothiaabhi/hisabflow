@@ -6,6 +6,8 @@ import '../models/models.dart';
 import '../state/app_store.dart';
 import '../theme/app_theme.dart';
 import '../widgets/common_widgets.dart';
+import 'backup_screen.dart';
+import 'privacy_screen.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
@@ -472,21 +474,88 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
           const SizedBox(height: 12),
 
-          // Backup & Restore
+          // 5 Free Accent Color Themes
           Card(
             child: Padding(
               padding: const EdgeInsets.all(14),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(s.backupTitle,
-                      style: const TextStyle(
-                          fontSize: 14.5, fontWeight: FontWeight.w800)),
+                  Text(
+                    s.t('App Accent Theme (5 Free)', 'ऐप कलर थीम (5 मुफ़्त)'),
+                    style: const TextStyle(
+                        fontSize: 14.5, fontWeight: FontWeight.w800),
+                  ),
+                  const SizedBox(height: 10),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: List.generate(appAccentThemes.length, (i) {
+                      final themeOpt = appAccentThemes[i];
+                      final selected = store.accentThemeIndex == i;
+                      return ChoiceChip(
+                        avatar: CircleAvatar(
+                          backgroundColor: themeOpt.primary,
+                          radius: 8,
+                        ),
+                        label: Text(s.t(themeOpt.nameEn, themeOpt.nameHi)),
+                        selected: selected,
+                        onSelected: (_) => store.setAccentTheme(i),
+                      );
+                    }),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+
+          // Backup & Restore (with Daily 12:00 AM Auto-Backup)
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          s.t('Backup & Auto-Backup (12:00 AM)',
+                              'बैकअप और ऑटो-बैकअप (12:00 AM)'),
+                          style: const TextStyle(
+                              fontSize: 14.5, fontWeight: FontWeight.w800),
+                        ),
+                      ),
+                      Switch(
+                        value: store.autoBackupEnabled,
+                        onChanged: (v) => store.setAutoBackupEnabled(v),
+                      ),
+                    ],
+                  ),
+                  Text(
+                    s.t(
+                      'Automatically saves a local backup file daily at 12:00 AM (and on app open/resume catch-up).',
+                      'रोज़ रात 12:00 बजे अपने-आप फ़ोन में बैकअप फ़ाइल सेव होती है।',
+                    ),
+                    style: const TextStyle(
+                        fontSize: 11.5, color: AppColors.textSecondary),
+                  ),
                   const SizedBox(height: 10),
                   Wrap(
                     spacing: 8,
                     runSpacing: 8,
                     children: [
+                      FilledButton.tonalIcon(
+                        onPressed: () => Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                              builder: (_) => const BackupScreen()),
+                        ),
+                        icon: const Icon(Icons.backup_rounded, size: 17),
+                        label: Text(s.t('Open Backup Center',
+                            'बैकअप सेंटर खोलें')),
+                      ),
                       OutlinedButton.icon(
                         onPressed: () async {
                           await Clipboard.setData(
@@ -520,6 +589,30 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
           ),
           const SizedBox(height: 12),
+          Card(
+            clipBehavior: Clip.antiAlias,
+            child: ListTile(
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const PrivacyScreen()),
+              ),
+              leading: const Icon(Icons.verified_user_rounded,
+                  color: AppColors.success),
+              title: Text(
+                s.t('Privacy Policy & Play Protect',
+                    'प्राइवेसी पॉलिसी और Play Protect'),
+                style: const TextStyle(
+                    fontSize: 13.5, fontWeight: FontWeight.w700),
+              ),
+              subtitle: Text(
+                s.t('Zero internet • Zero tracking • Play Data Safety',
+                    'इंटरनेट नहीं • ट्रैकिंग नहीं • डेटा सुरक्षा'),
+                style: const TextStyle(fontSize: 11.5),
+              ),
+              trailing: const Icon(Icons.chevron_right_rounded),
+            ),
+          ),
+          const SizedBox(height: 12),
           Container(
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
@@ -537,7 +630,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     const SizedBox(width: 6),
                     Expanded(
                       child: Text(
-                        'HisabFlow v${AppStore.appVersion} (Build ${AppStore.appBuild})',
+                        'KoraBill v${AppStore.appVersion} (Build ${AppStore.appBuild})',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
@@ -551,8 +644,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 const SizedBox(height: 4),
                 Text(
                   s.t(
-                    '100% Offline Mode • Zero Internet Permission • Zero Ads\nStored locally: ${store.invoices.length} Bills • ${store.parties.length} Parties • ${store.items.length} Services',
-                    '100% ऑफ़लाइन मोड • इंटरनेट परमिशन नहीं • कोई विज्ञापन नहीं\nलोकल डेटा: ${store.invoices.length} बिल • ${store.parties.length} पार्टी • ${store.items.length} सेवाएँ',
+                    '100% Offline Mode • Play-Safe Build • Zero Ads\nStored locally: ${store.invoices.length} Bills • ${store.parties.length} Parties • ${store.items.length} Services',
+                    '100% ऑफ़लाइन मोड • Play-Safe बिल्ड • कोई विज्ञापन नहीं\nलोकल डेटा: ${store.invoices.length} बिल • ${store.parties.length} पार्टी • ${store.items.length} सेवाएँ',
                   ),
                   style: const TextStyle(
                     fontSize: 11.5,

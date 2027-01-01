@@ -9,7 +9,7 @@ class AppStrings {
   String t(String en, String hi) => isHi ? hi : en;
 
   // Brand
-  String get appName => t('HisabFlow', 'हिसाबफ़्लो');
+  String get appName => t('KoraBill', 'कोराबिल');
   String get tagline => t(
         'Smart GST Billing for IT Firms',
         'आईटी फ़र्म के लिए स्मार्ट GST बिलिंग',
