@@ -1,0 +1,12 @@
+name: Feature Request
+description: Suggest a new GST billing, inventory, or accounting feature
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: description
+    attributes:
+      label: Feature Description
+      description: Explain what you would like to add or improve in KoraBill.
+    validations:
+      required: true
