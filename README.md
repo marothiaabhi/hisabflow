@@ -1,5 +1,8 @@
 # KoraBill (HisabFlow) — 100% Offline GST Billing & Accounting
 
+[![Flutter CI](https://github.com/marothiaabhi/hisabflow/actions/workflows/flutter-ci.yml/badge.svg)](https://github.com/marothiaabhi/hisabflow/actions/workflows/flutter-ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
 **KoraBill** (`com.korabill.app`, repo: `hisabflow`, v`4.1.0+5`) is a **100% offline Flutter Android** GST billing, inventory, and business accounting application.
 
 > **Privacy First:** KoraBill does **not** request the `INTERNET` permission. All invoices, parties, items, expenses, bank ledger entries, and workspace settings stay strictly on-device. See [PRIVACY_POLICY.md](PRIVACY_POLICY.md).
@@ -28,3 +31,7 @@ flutter build apk --release
 Contributions, bug reports, and feature ideas are welcome! Please read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a Pull Request. All changes to `main` are reviewed and approved by the maintainer before merging.
 
 To report a security or privacy issue responsibly, see [SECURITY.md](SECURITY.md).
+
+## License
+
+Released under the [MIT License](LICENSE).
