@@ -87,8 +87,8 @@ class GstHelper {
 }
 
 class AppStore extends ChangeNotifier {
-  static const String appVersion = '4.0.0';
-  static const int appBuild = 4;
+  static const String appVersion = '4.1.0';
+  static const int appBuild = 5;
   static const _storageKeyV2 = 'hisabflow_db_v2';
   static const _workspacesKey = 'hisabflow_workspaces_v3';
   static const _activeWsKey = 'hisabflow_active_ws_v3';
@@ -99,6 +99,7 @@ class AppStore extends ChangeNotifier {
   static const _retentionKey = 'korabill_backup_retention_v4';
   static const _lastAutoBackupAtKey = 'korabill_last_auto_backup_at_v4';
   static const _lastAutoBackupPathKey = 'korabill_last_auto_backup_path_v4';
+  static const _contactsPromptKey = 'korabill_contacts_prompt_v41';
   final _uuid = const Uuid();
 
   String _wsStorageKey(String wsId) =>
@@ -108,6 +109,7 @@ class AppStore extends ChangeNotifier {
   bool get loaded => _loaded;
 
   bool isOnboarded = false;
+  bool contactsPromptShown = false;
 
   int accentThemeIndex = 0;
   bool autoBackupEnabled = true;
@@ -216,6 +218,7 @@ class AppStore extends ChangeNotifier {
       final savedLang = prefs.getString(_langKey);
       if (savedLang == 'hi') _lang = AppLang.hi;
       isOnboarded = prefs.getBool(_onboardKey) ?? false;
+      contactsPromptShown = prefs.getBool(_contactsPromptKey) ?? false;
       accentThemeIndex = (prefs.getInt(_accentKey) ?? 0).clamp(0, 4);
       autoBackupEnabled = prefs.getBool(_autoBackupKey) ?? true;
       backupRetentionDays = prefs.getInt(_retentionKey) ?? 15;
@@ -275,6 +278,7 @@ class AppStore extends ChangeNotifier {
       await prefs.setString(_activeWsKey, activeWorkspaceId);
       await prefs.setString(_langKey, _lang.name);
       await prefs.setBool(_onboardKey, isOnboarded);
+      await prefs.setBool(_contactsPromptKey, contactsPromptShown);
       await prefs.setInt(_accentKey, accentThemeIndex);
       await prefs.setBool(_autoBackupKey, autoBackupEnabled);
       await prefs.setInt(_retentionKey, backupRetentionDays);
@@ -286,6 +290,54 @@ class AppStore extends ChangeNotifier {
         await prefs.setString(_lastAutoBackupPathKey, lastAutoBackupPath!);
       }
     } catch (_) {}
+  }
+
+  // ---- v4.1.0 Phone Contacts Sync ----
+  void markContactsPromptShown() {
+    contactsPromptShown = true;
+    _persist();
+    notifyListeners();
+  }
+
+  /// Imports phone contacts in a single batch, skipping duplicates by normalized 10-digit phone or name.
+  int importPartiesBatch(List<Party> incoming) {
+    final existingPhones = <String>{};
+    final existingNames = <String>{};
+    String normPhone(String raw) {
+      final d = raw.replaceAll(RegExp(r'\D'), '');
+      return d.length > 10 ? d.substring(d.length - 10) : d;
+    }
+
+    for (final p in parties) {
+      final np = normPhone(p.phone);
+      if (np.length >= 7) existingPhones.add(np);
+      final nn = p.name.trim().toLowerCase();
+      if (nn.isNotEmpty) existingNames.add(nn);
+    }
+
+    int added = 0;
+    for (final p in incoming) {
+      final np = normPhone(p.phone);
+      final nn = p.name.trim().toLowerCase();
+      if (np.length >= 7 && existingPhones.contains(np)) continue;
+      if (np.length < 7 && nn.isNotEmpty && existingNames.contains(nn)) {
+        continue;
+      }
+      parties.add(p);
+      if (np.length >= 7) existingPhones.add(np);
+      if (nn.isNotEmpty) existingNames.add(nn);
+      added++;
+    }
+
+    if (added > 0) {
+      parties.sort(
+        (a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()),
+      );
+      _log('CONTACTS_SYNCED', 'Imported $added phone contacts into Parties');
+      _persist();
+      notifyListeners();
+    }
+    return added;
   }
 
   // ---- v4.0.0 Theme & Auto-Backup Controls ----

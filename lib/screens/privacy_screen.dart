@@ -78,11 +78,20 @@ class PrivacyScreen extends StatelessWidget {
             ),
           ),
           _policyCard(
+            icon: Icons.contacts_outlined,
+            title: s.t('On-Device Contacts Sync (READ_CONTACTS)',
+                'फ़ोन में ही कॉन्टैक्ट्स सिंक (READ_CONTACTS)'),
+            body: s.t(
+              'KoraBill asks read-only Contacts access (with Prominent Disclosure) solely to import your contacts into Parties for 1-tap Invoice & Quotation creation. Contacts NEVER leave your device.',
+              'कोराबिल केवल पार्टीज़ में नाम जोड़ने और 1-टैप बिल/कोटेशन बनाने के लिए read-only कॉन्टैक्ट्स अनुमति माँगता है। कॉन्टैक्ट्स कभी आपके फ़ोन से बाहर नहीं जाते।',
+            ),
+          ),
+          _policyCard(
             icon: Icons.shield_outlined,
             title: s.t('Google Play Data Safety', 'Google Play डेटा सुरक्षा'),
             body: s.t(
-              '• Data Collected: None\n• Data Shared with Third Parties: None\n• Ads / Analytics SDKs: None\n• Contacts / SMS / Call Log / Location: Not requested\n• Release Build: R8-shrunk, signed with dedicated upload key',
-              '• एकत्र डेटा: कोई नहीं\n• थर्ड-पार्टी शेयरिंग: कोई नहीं\n• विज्ञापन / ट्रैकर: कोई नहीं\n• कॉन्टैक्ट / SMS / लोकेशन: नहीं माँगे जाते\n• रिलीज़ बिल्ड: R8 ऑप्टिमाइज़्ड व रिलीज़-साइन्ड',
+              '• Data Uploaded / Shared: None (NO INTERNET permission)\n• Contacts: Read-only, on-device only, optional\n• Ads / Analytics SDKs: None\n• SMS / Call Log / Location / Camera: Not requested\n• Release Build: R8-shrunk, signed with dedicated upload key',
+              '• अपलोड / शेयर डेटा: कोई नहीं (इंटरनेट परमिशन नहीं)\n• कॉन्टैक्ट्स: केवल फ़ोन में, वैकल्पिक, read-only\n• विज्ञापन / ट्रैकर: कोई नहीं\n• SMS / कॉल लॉग / लोकेशन / कैमरा: नहीं माँगे जाते\n• रिलीज़ बिल्ड: R8 ऑप्टिमाइज़्ड व रिलीज़-साइन्ड',
             ),
           ),
           _policyCard(

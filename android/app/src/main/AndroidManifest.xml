@@ -1,7 +1,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- 100% Offline App: intentionally NO INTERNET, NO SMS, NO CONTACTS,
-         NO MANAGE_EXTERNAL_STORAGE, and NO REQUEST_INSTALL_PACKAGES permissions
-         for maximum user privacy and Google Play Protect compliance. -->
+    <!-- 100% Offline App: intentionally NO INTERNET, NO SMS, NO LOCATION,
+         NO MANAGE_EXTERNAL_STORAGE, and NO REQUEST_INSTALL_PACKAGES permissions.
+         READ_CONTACTS is used strictly on-device (with in-app Prominent Disclosure)
+         to import customer contacts into Parties for faster billing. -->
+    <uses-permission android:name="android.permission.READ_CONTACTS"/>
     <application
         android:label="KoraBill"
         android:name="${applicationName}"

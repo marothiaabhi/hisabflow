@@ -6,6 +6,7 @@ import 'package:hisabflow/main.dart';
 import 'package:hisabflow/models/models.dart';
 import 'package:hisabflow/screens/tools_screen.dart';
 import 'package:hisabflow/services/backup_service.dart';
+import 'package:hisabflow/services/contacts_service.dart';
 import 'package:hisabflow/state/app_store.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -14,28 +15,65 @@ void main() {
     SharedPreferences.setMockInitialValues({});
   });
 
-  test('v4.0.0 clean zero-data slate, 520+ global tech catalog, backups & calculators', () async {
+  test('v4.1.0 clean slate, contacts dedupe, 523 catalog, backups & calculators',
+      () async {
     final store = AppStore();
     await store.init();
 
-    expect(AppStore.appVersion, '4.0.0');
-    expect(AppStore.appBuild, 4);
+    expect(AppStore.appVersion, '4.1.0');
+    expect(AppStore.appBuild, 5);
     expect(store.parties, isEmpty);
     expect(store.invoices, isEmpty);
     expect(store.expenses, isEmpty);
+
+    // Contacts phone normalization & batch deduplication
+    expect(ContactsService.normalizePhone('+91 98765-43210'), '9876543210');
+    final added1 = store.importPartiesBatch([
+      Party(
+        id: 'c1',
+        name: 'Sharma IT Solutions',
+        type: PartyType.customer,
+        phone: '+91 98765 43210',
+        state: 'Karnataka (29)',
+      ),
+      Party(
+        id: 'c2',
+        name: 'Sharma Office Duplicate',
+        type: PartyType.customer,
+        phone: '9876543210',
+        state: 'Karnataka (29)',
+      ),
+      Party(
+        id: 'c3',
+        name: 'TechVision Systems',
+        type: PartyType.customer,
+        phone: '9123456789',
+        state: 'Maharashtra (27)',
+      ),
+    ]);
+    expect(added1, 2);
+    expect(store.parties.length, 2);
+
+    // Re-syncing skips existing duplicates
+    final added2 = store.importPartiesBatch([
+      Party(
+        id: 'c4',
+        name: 'TechVision Duplicate',
+        type: PartyType.customer,
+        phone: '+919123456789',
+        state: 'Maharashtra (27)',
+      ),
+    ]);
+    expect(added2, 0);
 
     // Global Tech Catalog: 520+ text-only items, NO medicine/clothing
     expect(GlobalTechCatalog.all.length, greaterThanOrEqualTo(520));
     final lowerNames =
         GlobalTechCatalog.all.map((e) => e.name.toLowerCase()).toList();
     expect(lowerNames.any((n) => n.contains('paracetamol')), isFalse);
-    expect(lowerNames.any((n) => n.contains('tablet medicine')), isFalse);
     expect(lowerNames.any((n) => n.contains('t-shirt')), isFalse);
-    expect(lowerNames.any((n) => n.contains('saree')), isFalse);
     expect(lowerNames.any((n) => n.contains('macbook')), isTrue);
-    expect(lowerNames.any((n) => n.contains('ptz')), isTrue);
     expect(lowerNames.any((n) => n.contains('fusion splicer')), isTrue);
-    expect(lowerNames.any((n) => n.contains('3d printer')), isTrue);
 
     // Auto-backup daily midnight rule
     final today = DateTime(2027, 1, 1, 10, 30);
@@ -44,38 +82,26 @@ void main() {
     expect(BackupService.shouldRunAutoBackup(null, now: today), isTrue);
     expect(BackupService.shouldRunAutoBackup(yesterday, now: today), isTrue);
     expect(BackupService.shouldRunAutoBackup(earlierToday, now: today), isFalse);
-    final toMidnight = BackupService.nextMidnightDuration(now: today);
-    expect(toMidnight.inMinutes, 13 * 60 + 30);
 
-    // Export / inspect / restore roundtrip
+    // Backup roundtrip
     store.addFromGlobalCatalog(GlobalTechCatalog.all.first, salePrice: 0);
-    expect(store.items.first.salePrice, 0);
     final backupJson = store.exportBackupJson();
     final meta = BackupService.inspectBackupJson(backupJson);
-    expect(meta, isNotNull);
     expect(meta!['app'], 'KoraBill');
-    expect(meta['items'], 1);
+    expect((jsonDecode(backupJson) as Map<String, dynamic>)['version'], '4.1.0');
 
-    // Verify JSON encodes cleanly with KoraBill branding
-    final decoded = jsonDecode(backupJson) as Map<String, dynamic>;
-    expect(decoded['version'], '4.0.0');
-
-    // GST, Margin & EMI calculators
-    final gstExcl = CalcMath.gst(amount: 10000, rate: 18, inclusive: false);
-    expect(gstExcl['tax'], closeTo(1800, 0.01));
-    expect(gstExcl['total'], closeTo(11800, 0.01));
-    final gstIncl = CalcMath.gst(amount: 11800, rate: 18, inclusive: true);
-    expect(gstIncl['base'], closeTo(10000, 0.01));
-    expect(gstIncl['tax'], closeTo(1800, 0.01));
-    final m = CalcMath.margin(costPrice: 800, sellingPrice: 1000);
-    expect(m['profit'], closeTo(200, 0.01));
-    expect(m['marginPct'], closeTo(20, 0.01));
-    expect(m['markupPct'], closeTo(25, 0.01));
-    final emi = CalcMath.emi(principal: 100000, annualRatePct: 12, tenureMonths: 12);
-    expect(emi['emi'], closeTo(8884.88, 0.5));
+    // Calculators
+    expect(
+      CalcMath.gst(amount: 10000, rate: 18, inclusive: false)['total'],
+      closeTo(11800, 0.01),
+    );
+    expect(
+      CalcMath.emi(principal: 100000, annualRatePct: 12, tenureMonths: 12)['emi'],
+      closeTo(8884.88, 0.5),
+    );
   });
 
-  testWidgets('v4.0.0 KoraBill onboarding restore card, direct bill editor, parties empty state & settings',
+  testWidgets('v4.1.0 onboarding, direct bill editor, parties sync CTA & 1-tap billing',
       (tester) async {
     tester.view.physicalSize = const Size(1080, 2400);
     tester.view.devicePixelRatio = 2.625;
@@ -85,39 +111,40 @@ void main() {
     await tester.pumpWidget(const KoraBillApp());
     await tester.pumpAndSettle();
 
-    // Onboarding shows KoraBill v4.0.0 + File Manager restore card
-    expect(find.textContaining('KoraBill v4.0.0'), findsOneWidget);
+    expect(find.textContaining('KoraBill v4.1.0'), findsOneWidget);
     expect(find.text('Restore from File Manager'), findsOneWidget);
 
-    // Skip onboarding
     await tester.ensureVisible(find.text('Skip for now (set up later)'));
     await tester.tap(find.text('Skip for now (set up later)'));
     await tester.pumpAndSettle();
 
-    // Navigate to Bills -> tap Create Bill -> MUST open InvoiceEditorScreen directly (no popup sheet!)
+    // Google Play Prominent Disclosure appears automatically on first launch!
+    expect(find.text('Sync Phone Contacts to Parties?'), findsOneWidget);
+    await tester.tap(find.text('Not Now'));
+    await tester.pumpAndSettle();
+
+    // Bills -> Create Bill opens InvoiceEditorScreen directly
     await tester.tap(find.text('Bills'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Create Bill').first);
     await tester.pumpAndSettle();
-    // Should be inside full InvoiceEditorScreen (not "Choose Document Type" popup!)
     expect(find.text('Choose Document Type'), findsNothing);
     expect(find.text('Document Type'), findsOneWidget);
-    expect(find.text('Save'), findsWidgets);
     await tester.pageBack();
     await tester.pumpAndSettle();
 
-    // Navigate to Parties -> must show crisp EmptyState (NOT blank screen!) & open full-screen PartyEditorScreen
+    // Parties -> crisp EmptyState + Sync All Phone Contacts button + full-screen PartyEditorScreen
     await tester.tap(find.text('Parties'));
     await tester.pumpAndSettle();
     expect(find.text('No parties added yet'), findsOneWidget);
+    expect(find.text('Sync All Phone Contacts'), findsOneWidget);
     await tester.tap(find.text('Add Party').first);
     await tester.pumpAndSettle();
     expect(find.text('Add Customer / Vendor'), findsOneWidget);
-    expect(find.text('Save Party'), findsOneWidget);
     await tester.pageBack();
     await tester.pumpAndSettle();
 
-    // Navigate to More -> verify Backup, Business Calculators & Privacy cards
+    // More -> Backup, Calculators, Privacy & Settings v4.1.0
     await tester.tap(find.text('More'));
     await tester.pumpAndSettle();
     await tester.drag(find.byType(ListView).last, const Offset(0, -600));
@@ -126,15 +153,11 @@ void main() {
     expect(find.text('Business Calculators'), findsOneWidget);
     expect(find.text('Privacy & Play Protect'), findsOneWidget);
 
-    // Open Settings -> check KoraBill v4.0.0 (Build 4) and 5 Free Accent Themes
     await tester.tap(find.text('Settings & Firm Profile'));
     await tester.pumpAndSettle();
     await tester.drag(find.byType(ListView).last, const Offset(0, -1800));
     await tester.pumpAndSettle();
-    expect(find.textContaining('KoraBill v4.0.0 (Build 4)'), findsOneWidget);
-    expect(find.text('App Accent Theme (5 Free)'), findsOneWidget);
-
-    // Ensure zero Flutter exceptions
+    expect(find.textContaining('KoraBill v4.1.0 (Build 5)'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

@@ -2,9 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:uuid/uuid.dart';
 import '../models/models.dart';
+import '../services/contacts_service.dart';
 import '../state/app_store.dart';
 import '../theme/app_theme.dart';
 import '../widgets/common_widgets.dart';
+import 'invoice_editor_screen.dart';
 import 'party_detail_screen.dart';
 
 class PartiesScreen extends StatefulWidget {
@@ -39,6 +41,12 @@ class _PartiesScreenState extends State<PartiesScreen> {
       appBar: AppBar(
         title: Text(s.partiesTitle),
         actions: [
+          IconButton(
+            tooltip: s.t('Sync Phone Contacts', 'फ़ोन कॉन्टैक्ट्स जोड़ें'),
+            onPressed: () =>
+                ContactsService.showDisclosureAndSync(context, store),
+            icon: const Icon(Icons.contacts_rounded),
+          ),
           LanguageTogglePill(store: store),
           const SizedBox(width: 12),
         ],
@@ -166,94 +174,211 @@ class _PartiesScreenState extends State<PartiesScreen> {
           const Divider(height: 1),
           Expanded(
             child: list.isEmpty
-                ? EmptyState(
-                    icon: Icons.people_outline_rounded,
-                    title: s.t('No parties added yet', 'अभी कोई पार्टी नहीं जोड़ी'),
-                    subtitle: s.t(
-                      'Add your customers or vendors to track GST bills, payments, and ledger balances.',
-                      'GST बिल, पेमेंट और उधार खाता ट्रैक करने के लिए ग्राहक या वेंडर जोड़ें।',
-                    ),
-                    actionLabel: s.addParty,
-                    onAction: () => showPartyEditorSheet(context, store),
+                ? Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      EmptyState(
+                        icon: Icons.people_outline_rounded,
+                        title: s.t('No parties added yet',
+                            'अभी कोई पार्टी नहीं जोड़ी'),
+                        subtitle: s.t(
+                          'Sync all phone contacts in 1 tap or add a customer/vendor manually to create instant GST bills.',
+                          '1 टैप में फ़ोन के सारे कॉन्टैक्ट्स जोड़ें या नई पार्टी बनाकर तुरंत GST बिल बनाएँ।',
+                        ),
+                        actionLabel: s.addParty,
+                        onAction: () => showPartyEditorSheet(context, store),
+                      ),
+                      const SizedBox(height: 8),
+                      OutlinedButton.icon(
+                        onPressed: () => ContactsService.showDisclosureAndSync(
+                            context, store),
+                        icon: const Icon(Icons.contacts_rounded, size: 18),
+                        label: Text(
+                          s.t('Sync All Phone Contacts',
+                              'फ़ोन कॉन्टैक्ट्स ऑटो-सिंक करें'),
+                        ),
+                      ),
+                    ],
                   )
                 : ListView.builder(
                     key: const PageStorageKey('parties_list_scroll'),
                     padding: const EdgeInsets.fromLTRB(14, 10, 14, 96),
                     itemCount: list.length,
                     itemBuilder: (_, idx) {
-                final p = list[idx];
-                final bal = store.partyBalance(p.id);
-                final isCust = p.type == PartyType.customer;
-                return Card(
-                  margin: const EdgeInsets.only(bottom: 9),
-                  clipBehavior: Clip.antiAlias,
-                  child: ListTile(
-                    shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(13)),
-                    onTap: () => Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => PartyDetailScreen(partyId: p.id),
-                      ),
-                    ),
-                    leading: CircleAvatar(
-                      backgroundColor: isCust
-                          ? AppColors.primaryLight
-                          : AppColors.warningLight,
-                      child: Text(
-                        p.name.isNotEmpty ? p.name[0].toUpperCase() : 'P',
-                        style: TextStyle(
-                          fontWeight: FontWeight.w800,
-                          color: isCust
-                              ? AppColors.primary
-                              : AppColors.warning,
-                        ),
-                      ),
-                    ),
-                    title: Text(
-                      p.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                          fontWeight: FontWeight.w700, fontSize: 14.5),
-                    ),
-                    subtitle: Text(
-                      '${isCust ? s.customers : s.vendors} • ${p.state.split(' (').first}${p.gstin.isNotEmpty ? ' • GST' : ''}',
-                      style: const TextStyle(
-                          fontSize: 11.5, color: AppColors.textSecondary),
-                    ),
-                    trailing: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        Text(
-                          Fmt.inr(bal.abs()),
-                          style: TextStyle(
-                            fontSize: 14.5,
-                            fontWeight: FontWeight.w800,
-                            color: bal <= 0.5
-                                ? AppColors.textMuted
-                                : (isCust
-                                    ? AppColors.success
-                                    : AppColors.danger),
-                            fontFeatures: const [FontFeature.tabularFigures()],
+                      final p = list[idx];
+                      final bal = store.partyBalance(p.id);
+                      final isCust = p.type == PartyType.customer;
+                      return Card(
+                        margin: const EdgeInsets.only(bottom: 9),
+                        clipBehavior: Clip.antiAlias,
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(13),
+                          onTap: () => Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => PartyDetailScreen(partyId: p.id),
+                            ),
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(12, 11, 12, 10),
+                            child: Column(
+                              children: [
+                                Row(
+                                  children: [
+                                    CircleAvatar(
+                                      backgroundColor: isCust
+                                          ? AppColors.primaryLight
+                                          : AppColors.warningLight,
+                                      child: Text(
+                                        p.name.isNotEmpty
+                                            ? p.name[0].toUpperCase()
+                                            : 'P',
+                                        style: TextStyle(
+                                          fontWeight: FontWeight.w800,
+                                          color: isCust
+                                              ? AppColors.primary
+                                              : AppColors.warning,
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 11),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            p.name,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: const TextStyle(
+                                              fontWeight: FontWeight.w700,
+                                              fontSize: 14.5,
+                                            ),
+                                          ),
+                                          Text(
+                                            '${p.phone.isNotEmpty ? '${p.phone} • ' : ''}${isCust ? s.customers : s.vendors}${p.gstin.isNotEmpty ? ' • GST' : ''}',
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: const TextStyle(
+                                              fontSize: 11.5,
+                                              color: AppColors.textSecondary,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.end,
+                                      children: [
+                                        Text(
+                                          Fmt.inr(bal.abs()),
+                                          style: TextStyle(
+                                            fontSize: 14,
+                                            fontWeight: FontWeight.w800,
+                                            color: bal <= 0.5
+                                                ? AppColors.textMuted
+                                                : (isCust
+                                                    ? AppColors.success
+                                                    : AppColors.danger),
+                                            fontFeatures: const [
+                                              FontFeature.tabularFigures()
+                                            ],
+                                          ),
+                                        ),
+                                        Text(
+                                          bal <= 0.5
+                                              ? s.t('Settled', 'बराबर')
+                                              : (isCust
+                                                  ? s.toCollect
+                                                  : s.toPay),
+                                          style: const TextStyle(
+                                            fontSize: 10,
+                                            color: AppColors.textMuted,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 8),
+                                const Divider(height: 1),
+                                const SizedBox(height: 6),
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: TextButton.icon(
+                                        style: TextButton.styleFrom(
+                                          visualDensity: VisualDensity.compact,
+                                          padding: const EdgeInsets.symmetric(
+                                              horizontal: 8, vertical: 4),
+                                        ),
+                                        onPressed: () => Navigator.push(
+                                          context,
+                                          MaterialPageRoute(
+                                            builder: (_) => InvoiceEditorScreen(
+                                              initialType: isCust
+                                                  ? DocType.taxInvoice
+                                                  : DocType.purchaseBill,
+                                              initialParty: p,
+                                            ),
+                                          ),
+                                        ),
+                                        icon: const Icon(
+                                            Icons.receipt_long_rounded,
+                                            size: 16),
+                                        label: Text(
+                                          isCust
+                                              ? s.t('Create Bill', 'बिल बनाएँ')
+                                              : s.t('Purchase Bill',
+                                                  'परचेज़ बिल'),
+                                          style: const TextStyle(
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w700),
+                                        ),
+                                      ),
+                                    ),
+                                    if (isCust)
+                                      Expanded(
+                                        child: TextButton.icon(
+                                          style: TextButton.styleFrom(
+                                            visualDensity:
+                                                VisualDensity.compact,
+                                            padding: const EdgeInsets.symmetric(
+                                                horizontal: 8, vertical: 4),
+                                          ),
+                                          onPressed: () => Navigator.push(
+                                            context,
+                                            MaterialPageRoute(
+                                              builder: (_) =>
+                                                  InvoiceEditorScreen(
+                                                initialType: DocType.quotation,
+                                                initialParty: p,
+                                              ),
+                                            ),
+                                          ),
+                                          icon: const Icon(
+                                              Icons.request_quote_outlined,
+                                              size: 16),
+                                          label: Text(
+                                            s.t('Quotation', 'कोटेशन'),
+                                            style: const TextStyle(
+                                                fontSize: 12,
+                                                fontWeight: FontWeight.w700),
+                                          ),
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                              ],
+                            ),
                           ),
                         ),
-                        Text(
-                          bal <= 0.5
-                              ? s.t('Settled', 'बराबर')
-                              : (isCust ? s.toCollect : s.toPay),
-                          style: const TextStyle(
-                            fontSize: 10,
-                            color: AppColors.textMuted,
-                          ),
-                        ),
-                      ],
-                    ),
+                      );
+                    },
                   ),
-                );
-              },
-            ),
           ),
         ],
       ),

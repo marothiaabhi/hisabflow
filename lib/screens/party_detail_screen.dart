@@ -8,6 +8,7 @@ import '../state/app_store.dart';
 import '../theme/app_theme.dart';
 import '../widgets/common_widgets.dart';
 import 'invoice_detail_screen.dart';
+import 'invoice_editor_screen.dart';
 import 'parties_screen.dart';
 
 class PartyDetailScreen extends StatelessWidget {
@@ -139,6 +140,57 @@ class PartyDetailScreen extends StatelessWidget {
       body: ListView(
         padding: const EdgeInsets.all(14),
         children: [
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              FilledButton.tonalIcon(
+                onPressed: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => InvoiceEditorScreen(
+                      initialType:
+                          isCust ? DocType.taxInvoice : DocType.purchaseBill,
+                      initialParty: party,
+                    ),
+                  ),
+                ),
+                icon: const Icon(Icons.receipt_long_rounded, size: 17),
+                label: Text(isCust
+                    ? s.t('Create Bill', 'बिल बनाएँ')
+                    : s.t('Purchase Bill', 'परचेज़ बिल')),
+              ),
+              if (isCust) ...[
+                OutlinedButton.icon(
+                  onPressed: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => InvoiceEditorScreen(
+                        initialType: DocType.quotation,
+                        initialParty: party,
+                      ),
+                    ),
+                  ),
+                  icon: const Icon(Icons.request_quote_outlined, size: 17),
+                  label: Text(s.t('Quotation', 'कोटेशन')),
+                ),
+                OutlinedButton.icon(
+                  onPressed: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => InvoiceEditorScreen(
+                        initialType: DocType.proforma,
+                        initialParty: party,
+                      ),
+                    ),
+                  ),
+                  icon: const Icon(Icons.description_outlined, size: 17),
+                  label: Text(s.t('Proforma', 'प्रोफ़ॉर्मा')),
+                ),
+              ],
+            ],
+          ),
+          const SizedBox(height: 12),
           Card(
             child: Padding(
               padding: const EdgeInsets.all(16),

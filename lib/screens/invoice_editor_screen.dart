@@ -12,10 +12,12 @@ import 'parties_screen.dart';
 class InvoiceEditorScreen extends StatefulWidget {
   final DocType initialType;
   final Invoice? existing;
+  final Party? initialParty;
   const InvoiceEditorScreen({
     super.key,
     required this.initialType,
     this.existing,
+    this.initialParty,
   });
 
   @override
@@ -83,14 +85,20 @@ class _InvoiceEditorScreenState extends State<InvoiceEditorScreen> {
       _dueDate = DateTime.now().add(const Duration(days: 15));
       _placeOfSupply = store.profile.state;
       _termsCtrl.text = store.profile.defaultTerms;
-      final candidates = store.parties.where((p) =>
-          _docType.isPurchaseLike
-              ? p.type == PartyType.vendor
-              : p.type == PartyType.customer);
-      if (candidates.isNotEmpty) {
-        _party = candidates.first;
+      if (widget.initialParty != null) {
+        _party = widget.initialParty;
         _placeOfSupply = _party!.state;
         _isExportLut = _party!.state.contains('Export');
+      } else {
+        final candidates = store.parties.where((p) =>
+            _docType.isPurchaseLike
+                ? p.type == PartyType.vendor
+                : p.type == PartyType.customer);
+        if (candidates.isNotEmpty) {
+          _party = candidates.first;
+          _placeOfSupply = _party!.state;
+          _isExportLut = _party!.state.contains('Export');
+        }
       }
       if (store.items.isNotEmpty) {
         final it = store.items.first;

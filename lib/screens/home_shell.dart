@@ -1,7 +1,9 @@
 import 'dart:async';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../services/backup_service.dart';
+import '../services/contacts_service.dart';
 import '../state/app_store.dart';
 import '../theme/app_theme.dart';
 import 'dashboard_screen.dart';
@@ -23,12 +25,31 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   final _pinController = TextEditingController();
   String? _pinError;
   Timer? _midnightTimer;
+  bool _contactsPromptTriggered = false;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _scheduleMidnightBackup();
+  }
+
+  void _maybePromptContacts(AppStore store) {
+    if (kIsWeb || _contactsPromptTriggered) return;
+    if (!store.loaded || !store.isOnboarded || !store.pinUnlocked) return;
+    _contactsPromptTriggered = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      if (!store.contactsPromptShown) {
+        await ContactsService.showDisclosureAndSync(
+          context,
+          store,
+          markPromptShown: true,
+        );
+      } else {
+        await ContactsService.syncIfAlreadyGranted(store);
+      }
+    });
   }
 
   void _scheduleMidnightBackup() {
@@ -153,6 +174,8 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
         ),
       );
     }
+
+    _maybePromptContacts(store);
 
     final screens = [
       DashboardScreen(onNavigateTab: _switchTab),
