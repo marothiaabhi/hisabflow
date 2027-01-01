@@ -16,7 +16,7 @@ class ReportsScreen extends StatelessWidget {
     final s = store.s;
 
     return DefaultTabController(
-      length: 6,
+      length: 7,
       child: Scaffold(
         appBar: AppBar(
           title: Text(s.reportsTitle),
@@ -53,6 +53,7 @@ class ReportsScreen extends StatelessWidget {
                 const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
             tabs: [
               Tab(text: s.t('P&L & Balance', 'लाभ-हानि')),
+              Tab(text: s.t('Daybook', 'डे-बुक')),
               Tab(text: s.t('GSTR-1 / 3B', 'GST रिपोर्ट')),
               Tab(text: 'HSN / SAC'),
               Tab(text: 'TDS'),
@@ -64,6 +65,7 @@ class ReportsScreen extends StatelessWidget {
         body: TabBarView(
           children: [
             _pnlAndBalanceTab(store),
+            _daybookTab(store),
             _gstTab(context, store),
             _hsnTab(store),
             _tdsTab(store),
@@ -507,6 +509,56 @@ class ReportsScreen extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+
+  Widget _daybookTab(AppStore store) {
+    final s = store.s;
+    final rows = store.daybookEntries;
+    if (rows.isEmpty) {
+      return EmptyState(
+        icon: Icons.menu_book_outlined,
+        title: s.t('Daybook is empty', 'डे-बुक अभी खाली है'),
+        subtitle: s.t(
+          'All sales, purchases, payments, and expenses appear here chronologically.',
+          'सभी बिक्री, खरीद, पेमेंट और खर्च तारीख़ के क्रम में यहाँ दिखेंगे।',
+        ),
+      );
+    }
+    return ListView.builder(
+      padding: const EdgeInsets.all(14),
+      itemCount: rows.length,
+      itemBuilder: (_, idx) {
+        final r = rows[idx];
+        final isIn = r['isIn'] as bool;
+        return Card(
+          margin: const EdgeInsets.only(bottom: 8),
+          clipBehavior: Clip.antiAlias,
+          child: ListTile(
+            dense: true,
+            leading: Icon(
+              isIn ? Icons.south_west_rounded : Icons.north_east_rounded,
+              color: isIn ? AppColors.success : AppColors.danger,
+              size: 20,
+            ),
+            title: Text(
+              r['title'] as String,
+              style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700),
+            ),
+            subtitle: Text(
+              '${r['subtitle']} • ${Fmt.date(r['date'] as DateTime)}',
+              style: const TextStyle(fontSize: 11.5),
+            ),
+            trailing: Text(
+              '${isIn ? '+' : '-'} ${Fmt.inr(r['amount'] as double)}',
+              style: TextStyle(
+                fontWeight: FontWeight.w800,
+                color: isIn ? AppColors.success : AppColors.danger,
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 

@@ -139,6 +139,118 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
           const SizedBox(height: 12),
 
+          // Offline Multi-User Workspaces (Isolated Local Accounts!)
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      const Icon(Icons.switch_account_outlined,
+                          color: AppColors.primary, size: 20),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          s.t('Offline User Workspaces',
+                              'अलग यूज़र / फ़र्म खाते (ऑफ़लाइन)'),
+                          style: const TextStyle(
+                              fontSize: 14, fontWeight: FontWeight.w700),
+                        ),
+                      ),
+                      TextButton.icon(
+                        onPressed: () => _addWorkspaceDialog(context, store),
+                        icon: const Icon(Icons.add_rounded, size: 16),
+                        label: Text(s.add),
+                      ),
+                    ],
+                  ),
+                  Text(
+                    s.t(
+                      'Each workspace stores completely separate data with optional 4-digit PIN.',
+                      'हर खाते का डेटा और 4-अंक पिन पूरी तरह अलग सेव रहता है।',
+                    ),
+                    style: const TextStyle(
+                        fontSize: 11.5, color: AppColors.textSecondary),
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
+                    children: store.workspaces.map((ws) {
+                      final active = ws.id == store.activeWorkspaceId;
+                      return ChoiceChip(
+                        avatar: ws.pinCode != null
+                            ? const Icon(Icons.lock_rounded, size: 14)
+                            : null,
+                        label: Text(ws.name),
+                        selected: active,
+                        onSelected: (_) => store.switchWorkspace(ws.id),
+                      );
+                    }).toList(),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+
+          // Custom Expense Categories
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      const Icon(Icons.category_outlined,
+                          color: AppColors.primary, size: 20),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          s.t('Custom Expense Categories',
+                              'कस्टम खर्च कैटेगरी'),
+                          style: const TextStyle(
+                              fontSize: 14, fontWeight: FontWeight.w700),
+                        ),
+                      ),
+                      TextButton.icon(
+                        onPressed: () => _addCategoryDialog(context, store),
+                        icon: const Icon(Icons.add_rounded, size: 16),
+                        label: Text(s.add),
+                      ),
+                    ],
+                  ),
+                  if (store.customExpenseCategories.isEmpty)
+                    Text(
+                      s.t(
+                        'All 11 default IT categories active. Tap + Add to create your own.',
+                        '11 डिफ़ॉल्ट IT कैटेगरी चालू हैं। अपनी नई कैटेगरी जोड़ने के लिए + Add दबाएँ।',
+                      ),
+                      style: const TextStyle(
+                          fontSize: 11.5, color: AppColors.textSecondary),
+                    )
+                  else
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: store.customExpenseCategories
+                          .map(
+                            (c) => InputChip(
+                              label: Text(c),
+                              onDeleted: () => store.removeExpenseCategory(c),
+                            ),
+                          )
+                          .toList(),
+                    ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+
           // Business Profile
           Card(
             child: Padding(
@@ -593,6 +705,86 @@ class _SettingsScreenState extends State<SettingsScreen> {
               Navigator.of(context).popUntil((r) => r.isFirst);
             },
             child: Text(s.t('Reset Everything', 'सब रीसेट करें')),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _addWorkspaceDialog(BuildContext context, AppStore store) {
+    final nameCtrl = TextEditingController();
+    final pinCtrl = TextEditingController();
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(store.s.t('New Offline Workspace', 'नया ऑफ़लाइन खाता')),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: nameCtrl,
+              decoration: InputDecoration(
+                labelText:
+                    store.s.t('Firm / User Name *', 'फ़र्म / यूज़र नाम *'),
+              ),
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              controller: pinCtrl,
+              keyboardType: TextInputType.number,
+              maxLength: 4,
+              decoration: InputDecoration(
+                labelText:
+                    store.s.t('Optional 4-digit PIN', 'वैकल्पिक 4-अंक पिन'),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: Text(store.s.cancel),
+          ),
+          FilledButton(
+            onPressed: () async {
+              if (nameCtrl.text.trim().isEmpty) return;
+              await store.createWorkspace(
+                nameCtrl.text.trim(),
+                pinCode: pinCtrl.text.trim(),
+              );
+              if (ctx.mounted) Navigator.pop(ctx);
+            },
+            child: Text(store.s.save),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _addCategoryDialog(BuildContext context, AppStore store) {
+    final ctrl = TextEditingController();
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(store.s.t('Add Expense Category', 'नई खर्च कैटेगरी')),
+        content: TextField(
+          controller: ctrl,
+          autofocus: true,
+          decoration: const InputDecoration(hintText: 'e.g. Hardware AMC'),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: Text(store.s.cancel),
+          ),
+          FilledButton(
+            onPressed: () {
+              if (ctrl.text.trim().isNotEmpty) {
+                store.addExpenseCategory(ctrl.text.trim());
+              }
+              Navigator.pop(ctx);
+            },
+            child: Text(store.s.add),
           ),
         ],
       ),

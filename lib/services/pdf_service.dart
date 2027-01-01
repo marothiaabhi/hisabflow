@@ -507,7 +507,7 @@ class PdfService {
           pw.SizedBox(height: 10),
           pw.Center(
             child: pw.Text(
-              'Generated offline with HisabFlow v2.0.0',
+              'Generated offline with HisabFlow v3.0.0',
               style: const pw.TextStyle(fontSize: 7, color: PdfColors.grey500),
             ),
           ),

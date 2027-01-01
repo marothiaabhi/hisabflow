@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:uuid/uuid.dart';
+import '../data/global_tech_catalog.dart';
 import '../models/models.dart';
 import '../state/app_store.dart';
 import '../theme/app_theme.dart';
@@ -158,6 +159,37 @@ class _InvoiceEditorScreenState extends State<InvoiceEditorScreen> {
       appBar: AppBar(
         title: Text(widget.existing == null ? s.createBill : s.editBill),
         actions: [
+          if (widget.existing != null)
+            IconButton(
+              tooltip: s.delete,
+              icon: const Icon(Icons.delete_outline_rounded,
+                  color: AppColors.danger),
+              onPressed: () {
+                showDialog(
+                  context: context,
+                  builder: (ctx) => AlertDialog(
+                    title: Text(s.t('Delete Bill?', 'बिल हटाएँ?')),
+                    content: Text(widget.existing!.number),
+                    actions: [
+                      TextButton(
+                        onPressed: () => Navigator.pop(ctx),
+                        child: Text(s.cancel),
+                      ),
+                      FilledButton(
+                        style: FilledButton.styleFrom(
+                            backgroundColor: AppColors.danger),
+                        onPressed: () {
+                          store.deleteInvoice(widget.existing!.id);
+                          Navigator.pop(ctx);
+                          Navigator.of(context).popUntil((r) => r.isFirst);
+                        },
+                        child: Text(s.delete),
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
           TextButton.icon(
             onPressed: () => _save(store),
             icon: const Icon(Icons.check_rounded, size: 19),
@@ -832,53 +864,160 @@ class _InvoiceEditorScreenState extends State<InvoiceEditorScreen> {
   }
 
   void _pickCatalogItem(BuildContext context, AppStore store) {
+    String q = '';
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
       backgroundColor: AppColors.surface,
-      builder: (_) => DraggableScrollableSheet(
-        expand: false,
-        initialChildSize: 0.65,
-        builder: (_, ctrl) => ListView.builder(
-          controller: ctrl,
-          padding: const EdgeInsets.all(14),
-          itemCount: store.items.length,
-          itemBuilder: (_, idx) {
-            final it = store.items[idx];
-            return ListTile(
-              title: Text(it.name,
-                  style: const TextStyle(fontWeight: FontWeight.w700)),
-              subtitle: Text(
-                'SAC/HSN ${it.hsnSac} • GST ${it.gstRate.toStringAsFixed(0)}% • ${it.category.label(store.s.isHi)}',
-              ),
-              trailing: Text(
-                Fmt.inr(it.salePrice),
-                style: const TextStyle(fontWeight: FontWeight.w800),
-              ),
-              onTap: () {
-                setState(() {
-                  _items.add(
-                    InvoiceItem(
-                      itemId: it.id,
-                      name: it.name,
-                      description: it.description,
-                      hsnSac: it.hsnSac,
-                      qty: 1,
-                      unit: it.unit,
-                      rate: _docType.isPurchaseLike
-                          ? it.purchasePrice
-                          : it.salePrice,
-                      gstRate: _isExportLut ? 0 : it.gstRate,
-                      purchaseCost: it.purchasePrice,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheet) {
+          final myMatches = store.items.where((it) {
+            if (q.isEmpty) return true;
+            final lq = q.toLowerCase();
+            return it.name.toLowerCase().contains(lq) ||
+                it.hsnSac.toLowerCase().contains(lq);
+          }).toList();
+          final globalMatches = GlobalTechCatalog.all.where((g) {
+            if (q.isEmpty) return true;
+            final lq = q.toLowerCase();
+            return g.name.toLowerCase().contains(lq) ||
+                g.group.toLowerCase().contains(lq) ||
+                g.hsnSac.toLowerCase().contains(lq);
+          }).toList();
+
+          return DefaultTabController(
+            length: 2,
+            child: SizedBox(
+              height: MediaQuery.of(ctx).size.height * 0.78,
+              child: Column(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 14),
+                    child: TextField(
+                      decoration: InputDecoration(
+                        hintText: store.s.t(
+                          'Search item, camera, router, SaaS, HSN...',
+                          'आइटम, कैमरा, राउटर, SaaS, HSN खोजें...',
+                        ),
+                        prefixIcon: const Icon(Icons.search_rounded, size: 20),
+                        isDense: true,
+                      ),
+                      onChanged: (v) => setSheet(() => q = v.trim()),
                     ),
-                  );
-                });
-                Navigator.pop(context);
-              },
-            );
-          },
-        ),
+                  ),
+                  const SizedBox(height: 6),
+                  TabBar(
+                    labelColor: AppColors.primary,
+                    unselectedLabelColor: AppColors.textSecondary,
+                    indicatorColor: AppColors.primary,
+                    tabs: [
+                      Tab(text: 'My Catalog (${myMatches.length})'),
+                      Tab(text: 'Global Tech (${globalMatches.length})'),
+                    ],
+                  ),
+                  const Divider(height: 1),
+                  Expanded(
+                    child: TabBarView(
+                      children: [
+                        myMatches.isEmpty
+                            ? Center(
+                                child: Text(
+                                  store.s.t(
+                                    'No saved items yet — pick from Global Tech tab!',
+                                    'अभी कोई आइटम नहीं — Global Tech टैब से चुनें!',
+                                  ),
+                                  style: const TextStyle(
+                                      color: AppColors.textMuted),
+                                ),
+                              )
+                            : ListView.builder(
+                                padding: const EdgeInsets.all(10),
+                                itemCount: myMatches.length,
+                                itemBuilder: (_, idx) {
+                                  final it = myMatches[idx];
+                                  return ListTile(
+                                    title: Text(it.name,
+                                        style: const TextStyle(
+                                            fontWeight: FontWeight.w700)),
+                                    subtitle: Text(
+                                      'SAC/HSN ${it.hsnSac} • GST ${it.gstRate.toStringAsFixed(0)}%',
+                                    ),
+                                    trailing: Text(
+                                      Fmt.inr(it.salePrice),
+                                      style: const TextStyle(
+                                          fontWeight: FontWeight.w800),
+                                    ),
+                                    onTap: () {
+                                      setState(() {
+                                        _items.add(
+                                          InvoiceItem(
+                                            itemId: it.id,
+                                            name: it.name,
+                                            description: it.description,
+                                            hsnSac: it.hsnSac,
+                                            qty: 1,
+                                            unit: it.unit,
+                                            rate: _docType.isPurchaseLike
+                                                ? it.purchasePrice
+                                                : it.salePrice,
+                                            gstRate:
+                                                _isExportLut ? 0 : it.gstRate,
+                                            purchaseCost: it.purchasePrice,
+                                          ),
+                                        );
+                                      });
+                                      Navigator.pop(ctx);
+                                    },
+                                  );
+                                },
+                              ),
+                        ListView.builder(
+                          padding: const EdgeInsets.all(10),
+                          itemCount: globalMatches.length,
+                          itemBuilder: (_, idx) {
+                            final g = globalMatches[idx];
+                            return ListTile(
+                              dense: true,
+                              title: Text(g.name,
+                                  style: const TextStyle(
+                                      fontWeight: FontWeight.w700,
+                                      fontSize: 13.5)),
+                              subtitle: Text(
+                                '${g.group} • HSN/SAC ${g.hsnSac} • ${g.unit}',
+                                style: const TextStyle(fontSize: 11.5),
+                              ),
+                              trailing: const Text('Set ₹',
+                                  style: TextStyle(
+                                      color: AppColors.primary,
+                                      fontWeight: FontWeight.w700)),
+                              onTap: () {
+                                Navigator.pop(ctx);
+                                _editLineItem(
+                                  context,
+                                  InvoiceItem(
+                                    name: g.name,
+                                    description: g.group,
+                                    hsnSac: g.hsnSac,
+                                    qty: 1,
+                                    unit: g.unit,
+                                    rate: 0,
+                                    gstRate: _isExportLut ? 0 : g.defaultGst,
+                                  ),
+                                  null,
+                                );
+                              },
+                            );
+                          },
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
       ),
     );
   }
@@ -890,12 +1029,16 @@ class _InvoiceEditorScreenState extends State<InvoiceEditorScreen> {
     final sacCtrl = TextEditingController(text: existing?.hsnSac ?? '998314');
     final qtyCtrl =
         TextEditingController(text: (existing?.qty ?? 1).toString());
-    final unitCtrl = TextEditingController(text: existing?.unit ?? 'Project');
-    final rateCtrl =
-        TextEditingController(text: (existing?.rate ?? 0).toString());
+    final unitCtrl = TextEditingController(text: existing?.unit ?? 'Nos');
+    final rateCtrl = TextEditingController(
+      text: (existing != null && existing.rate > 0)
+          ? existing.rate.toString()
+          : '',
+    );
     final discCtrl = TextEditingController(
         text: (existing?.discountPercent ?? 0).toString());
     double gst = existing?.gstRate ?? (_isExportLut ? 0 : 18);
+    bool rateIncludesGst = false;
 
     showModalBottomSheet(
       context: context,
@@ -917,11 +1060,13 @@ class _InvoiceEditorScreenState extends State<InvoiceEditorScreen> {
                 const SizedBox(height: 12),
                 TextField(
                     controller: nameCtrl,
-                    decoration: const InputDecoration(labelText: 'Item / Service Name')),
+                    decoration: const InputDecoration(
+                        labelText: 'Item / Service Name')),
                 const SizedBox(height: 8),
                 TextField(
                     controller: descCtrl,
-                    decoration: const InputDecoration(labelText: 'Description')),
+                    decoration:
+                        const InputDecoration(labelText: 'Description')),
                 const SizedBox(height: 8),
                 Row(
                   children: [
@@ -935,7 +1080,8 @@ class _InvoiceEditorScreenState extends State<InvoiceEditorScreen> {
                     Expanded(
                       child: TextField(
                           controller: unitCtrl,
-                          decoration: const InputDecoration(labelText: 'Unit')),
+                          decoration:
+                              const InputDecoration(labelText: 'Unit')),
                     ),
                   ],
                 ),
@@ -946,15 +1092,20 @@ class _InvoiceEditorScreenState extends State<InvoiceEditorScreen> {
                       child: TextField(
                         controller: qtyCtrl,
                         keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(labelText: 'Qty / Hrs'),
+                        decoration:
+                            const InputDecoration(labelText: 'Qty / Hrs'),
                       ),
                     ),
                     const SizedBox(width: 8),
                     Expanded(
                       child: TextField(
                         controller: rateCtrl,
+                        autofocus: existing != null && existing.rate == 0,
                         keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(labelText: 'Rate'),
+                        decoration: InputDecoration(
+                          labelText: rateIncludesGst ? 'Rate (Incl GST)' : 'Rate',
+                          hintText: 'Enter ₹',
+                        ),
                       ),
                     ),
                     const SizedBox(width: 8),
@@ -962,7 +1113,8 @@ class _InvoiceEditorScreenState extends State<InvoiceEditorScreen> {
                       child: TextField(
                         controller: discCtrl,
                         keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(labelText: 'Disc %'),
+                        decoration:
+                            const InputDecoration(labelText: 'Disc %'),
                       ),
                     ),
                   ],
@@ -983,11 +1135,26 @@ class _InvoiceEditorScreenState extends State<InvoiceEditorScreen> {
                     if (v != null) setSheet(() => gst = v);
                   },
                 ),
-                const SizedBox(height: 14),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  dense: true,
+                  title: const Text(
+                    'Entered rate includes GST (auto back-calculate base)',
+                    style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+                  ),
+                  value: rateIncludesGst,
+                  onChanged: (v) => setSheet(() => rateIncludesGst = v),
+                ),
+                const SizedBox(height: 10),
                 SizedBox(
                   width: double.infinity,
                   child: FilledButton(
                     onPressed: () {
+                      final enteredRate =
+                          double.tryParse(rateCtrl.text.trim()) ?? 0;
+                      final baseRate = (rateIncludesGst && gst > 0)
+                          ? enteredRate / (1 + (gst / 100))
+                          : enteredRate;
                       final line = InvoiceItem(
                         itemId: existing?.itemId,
                         name: nameCtrl.text.trim().isEmpty
@@ -997,7 +1164,7 @@ class _InvoiceEditorScreenState extends State<InvoiceEditorScreen> {
                         hsnSac: sacCtrl.text.trim(),
                         qty: double.tryParse(qtyCtrl.text) ?? 1,
                         unit: unitCtrl.text.trim(),
-                        rate: double.tryParse(rateCtrl.text) ?? 0,
+                        rate: baseRate,
                         discountPercent: double.tryParse(discCtrl.text) ?? 0,
                         gstRate: gst,
                         purchaseCost: existing?.purchaseCost ?? 0,

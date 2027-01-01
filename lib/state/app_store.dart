@@ -2,10 +2,26 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
+import '../data/global_tech_catalog.dart';
 import '../l10n/app_strings.dart';
 import '../models/models.dart';
 
 enum InvoiceStatus { paid, partial, unpaid, overdue, cancelled, draft }
+
+class WorkspaceMeta {
+  final String id;
+  String name;
+  String? pinCode;
+
+  WorkspaceMeta({required this.id, required this.name, this.pinCode});
+
+  Map<String, dynamic> toJson() => {'id': id, 'name': name, 'pinCode': pinCode};
+  factory WorkspaceMeta.fromJson(Map<String, dynamic> j) => WorkspaceMeta(
+        id: j['id'] ?? 'default',
+        name: j['name'] ?? 'Main Firm',
+        pinCode: j['pinCode'],
+      );
+}
 
 class GstHelper {
   static String? stateFromGstin(String gstin) {
@@ -70,12 +86,17 @@ class GstHelper {
 }
 
 class AppStore extends ChangeNotifier {
-  static const String appVersion = '2.0.0';
-  static const int appBuild = 2;
-  static const _storageKey = 'hisabflow_db_v2';
+  static const String appVersion = '3.0.0';
+  static const int appBuild = 3;
+  static const _storageKeyV2 = 'hisabflow_db_v2';
+  static const _workspacesKey = 'hisabflow_workspaces_v3';
+  static const _activeWsKey = 'hisabflow_active_ws_v3';
   static const _langKey = 'hisabflow_lang_v2';
   static const _onboardKey = 'hisabflow_onboarded_v2';
   final _uuid = const Uuid();
+
+  String _wsStorageKey(String wsId) =>
+      wsId == 'default' ? 'hisabflow_db_v3' : 'hisabflow_db_v3_$wsId';
 
   bool _loaded = false;
   bool get loaded => _loaded;
@@ -85,6 +106,20 @@ class AppStore extends ChangeNotifier {
   AppLang _lang = AppLang.en;
   AppLang get lang => _lang;
   AppStrings get s => AppStrings(_lang);
+
+  List<WorkspaceMeta> workspaces = [
+    WorkspaceMeta(id: 'default', name: 'Main Firm'),
+  ];
+  String activeWorkspaceId = 'default';
+
+  List<String> customExpenseCategories = [];
+  List<String> get allExpenseCategories {
+    final merged = <String>[...expenseCategories];
+    for (final c in customExpenseCategories) {
+      if (!merged.contains(c)) merged.insert(0, c);
+    }
+    return merged;
+  }
 
   late BusinessProfile profile;
   List<Party> parties = [];
@@ -109,10 +144,15 @@ class AppStore extends ChangeNotifier {
     init();
   }
 
+  WorkspaceMeta get activeWorkspace => workspaces.firstWhere(
+        (w) => w.id == activeWorkspaceId,
+        orElse: () => workspaces.first,
+      );
+
   void _loadEmptySlate() {
     profile = BusinessProfile(
       name: 'My Business',
-      tagline: 'IT Services & Consulting',
+      tagline: 'IT Services & Technology Solutions',
       ownerName: '',
       phone: '',
       email: '',
@@ -134,6 +174,7 @@ class AppStore extends ChangeNotifier {
       signatoryName: 'Authorized Signatory',
       defaultTheme: InvoiceThemeStyle.classicIndigo,
     );
+    customExpenseCategories = [];
     parties = [];
     items = [];
     invoices = [];
@@ -162,7 +203,26 @@ class AppStore extends ChangeNotifier {
       final savedLang = prefs.getString(_langKey);
       if (savedLang == 'hi') _lang = AppLang.hi;
       isOnboarded = prefs.getBool(_onboardKey) ?? false;
-      final raw = prefs.getString(_storageKey);
+
+      final wsRaw = prefs.getString(_workspacesKey);
+      if (wsRaw != null && wsRaw.isNotEmpty) {
+        workspaces = (jsonDecode(wsRaw) as List)
+            .map((e) => WorkspaceMeta.fromJson(Map<String, dynamic>.from(e)))
+            .toList();
+      }
+      if (workspaces.isEmpty) {
+        workspaces = [WorkspaceMeta(id: 'default', name: 'Main Firm')];
+      }
+      activeWorkspaceId = prefs.getString(_activeWsKey) ?? workspaces.first.id;
+      if (!workspaces.any((w) => w.id == activeWorkspaceId)) {
+        activeWorkspaceId = workspaces.first.id;
+      }
+
+      // Load v3 workspace DB, or gracefully migrate v2 default DB
+      String? raw = prefs.getString(_wsStorageKey(activeWorkspaceId));
+      if ((raw == null || raw.isEmpty) && activeWorkspaceId == 'default') {
+        raw = prefs.getString(_storageKeyV2);
+      }
       if (raw != null && raw.isNotEmpty) {
         _importJsonMap(jsonDecode(raw) as Map<String, dynamic>);
       }
@@ -179,15 +239,78 @@ class AppStore extends ChangeNotifier {
   Future<void> _persist() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(_storageKey, exportBackupJson());
+      await prefs.setString(
+        _wsStorageKey(activeWorkspaceId),
+        exportBackupJson(),
+      );
+      await prefs.setString(
+        _workspacesKey,
+        jsonEncode(workspaces.map((w) => w.toJson()).toList()),
+      );
+      await prefs.setString(_activeWsKey, activeWorkspaceId);
       await prefs.setString(_langKey, _lang.name);
       await prefs.setBool(_onboardKey, isOnboarded);
     } catch (_) {}
   }
 
+  // ---- Offline Multi-User Workspaces ----
+  Future<void> createWorkspace(String name, {String? pinCode}) async {
+    await _persist();
+    final id = 'ws_${DateTime.now().millisecondsSinceEpoch}';
+    final cleanPin = (pinCode != null && pinCode.length == 4) ? pinCode : null;
+    workspaces.add(WorkspaceMeta(id: id, name: name.trim(), pinCode: cleanPin));
+    activeWorkspaceId = id;
+    _loadEmptySlate();
+    profile.name = name.trim();
+    profile.pinCode = cleanPin;
+    isOnboarded = true;
+    pinUnlocked = true;
+    _log('WORKSPACE_CREATED', 'Created offline workspace: ${name.trim()}');
+    await _persist();
+    notifyListeners();
+  }
+
+  Future<void> switchWorkspace(String workspaceId) async {
+    if (workspaceId == activeWorkspaceId) return;
+    await _persist();
+    activeWorkspaceId = workspaceId;
+    _loadEmptySlate();
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_wsStorageKey(workspaceId));
+      if (raw != null && raw.isNotEmpty) {
+        _importJsonMap(jsonDecode(raw) as Map<String, dynamic>);
+      } else {
+        profile.name = activeWorkspace.name;
+        profile.pinCode = activeWorkspace.pinCode;
+      }
+      pinUnlocked = profile.pinCode == null || profile.pinCode!.length != 4;
+      await prefs.setString(_activeWsKey, activeWorkspaceId);
+    } catch (_) {}
+    notifyListeners();
+  }
+
+  // ---- Custom Expense Categories ----
+  void addExpenseCategory(String name) {
+    final trimmed = name.trim();
+    if (trimmed.isEmpty || allExpenseCategories.contains(trimmed)) return;
+    customExpenseCategories.add(trimmed);
+    _log('CATEGORY_ADDED', 'Added custom expense category: $trimmed');
+    _persist();
+    notifyListeners();
+  }
+
+  void removeExpenseCategory(String name) {
+    customExpenseCategories.remove(name);
+    _persist();
+    notifyListeners();
+  }
+
   void completeOnboarding({BusinessProfile? updatedProfile}) {
     if (updatedProfile != null) {
       profile = updatedProfile;
+      final ws = activeWorkspace;
+      ws.name = updatedProfile.name;
       _log('SETUP_COMPLETE', 'Configured business profile: ${profile.name}');
     }
     isOnboarded = true;
@@ -205,8 +328,8 @@ class AppStore extends ChangeNotifier {
         detail: detail,
       ),
     );
-    if (auditLogs.length > 250) {
-      auditLogs = auditLogs.take(250).toList();
+    if (auditLogs.length > 300) {
+      auditLogs = auditLogs.take(300).toList();
     }
   }
 
@@ -231,6 +354,8 @@ class AppStore extends ChangeNotifier {
 
   void updateProfile(BusinessProfile updated) {
     profile = updated;
+    activeWorkspace.name = updated.name;
+    activeWorkspace.pinCode = updated.pinCode;
     _log('PROFILE_UPDATED', 'Updated business profile & invoice settings');
     _persist();
     notifyListeners();
@@ -377,6 +502,44 @@ class AppStore extends ChangeNotifier {
     notifyListeners();
   }
 
+  CatalogItem addFromGlobalCatalog(
+    GlobalCatalogEntry entry, {
+    required double salePrice,
+    double purchasePrice = 0,
+    double? gstRate,
+    bool? trackStock,
+    double stockQty = 0,
+    String serialOrKey = '',
+    String unit = '',
+  }) {
+    final item = CatalogItem(
+      id: _uuid.v4(),
+      name: entry.name,
+      description: entry.description.isEmpty ? entry.group : entry.description,
+      category: entry.category,
+      hsnSac: entry.hsnSac,
+      unit: unit.trim().isEmpty ? entry.unit : unit.trim(),
+      salePrice: salePrice,
+      purchasePrice: purchasePrice,
+      gstRate: gstRate ?? entry.defaultGst,
+      trackStock: trackStock ?? entry.trackStock,
+      stockQty: stockQty,
+      serialOrKey: serialOrKey.trim(),
+    );
+    saveItem(item);
+    return item;
+  }
+
+  void deleteItem(String itemId) {
+    final matches = items.where((e) => e.id == itemId).toList();
+    items.removeWhere((e) => e.id == itemId);
+    if (matches.isNotEmpty) {
+      _log('ITEM_DELETED', 'Removed ${matches.first.name}');
+    }
+    _persist();
+    notifyListeners();
+  }
+
   void adjustStock(String itemId, double delta, String reason) {
     final idx = items.indexWhere((i) => i.id == itemId);
     if (idx < 0) return;
@@ -455,6 +618,17 @@ class AppStore extends ChangeNotifier {
     if (idx < 0) return;
     invoices[idx].isCancelled = true;
     _log('INVOICE_CANCELLED', 'Cancelled ${invoices[idx].number}');
+    _persist();
+    notifyListeners();
+  }
+
+  void deleteInvoice(String invoiceId) {
+    final matches = invoices.where((i) => i.id == invoiceId).toList();
+    invoices.removeWhere((i) => i.id == invoiceId);
+    payments.removeWhere((p) => p.invoiceId == invoiceId);
+    if (matches.isNotEmpty) {
+      _log('INVOICE_DELETED', 'Deleted ${matches.first.number}');
+    }
     _persist();
     notifyListeners();
   }
@@ -554,6 +728,13 @@ class AppStore extends ChangeNotifier {
     notifyListeners();
   }
 
+  void deleteBankAccount(String id) {
+    if (accounts.length <= 1) return;
+    accounts.removeWhere((a) => a.id == id);
+    _persist();
+    notifyListeners();
+  }
+
   void addTransfer(AccountTransfer tr) {
     transfers.insert(0, tr);
     _log('FUND_TRANSFER', 'Transferred ₹${tr.amount.toStringAsFixed(0)}');
@@ -569,6 +750,13 @@ class AppStore extends ChangeNotifier {
       retainers.insert(0, c);
       _log('RETAINER_ADDED', 'Created retainer ${c.title} for ${c.partyName}');
     }
+    _persist();
+    notifyListeners();
+  }
+
+  void deleteRetainer(String id) {
+    retainers.removeWhere((r) => r.id == id);
+    _log('RETAINER_DELETED', 'Removed recurring retainer');
     _persist();
     notifyListeners();
   }
@@ -632,6 +820,14 @@ class AppStore extends ChangeNotifier {
 
   double get totalCashAndBank =>
       accounts.fold(0.0, (s, a) => s + accountBalance(a.id));
+
+  double get totalCollectedAmount => invoices
+      .where((i) => !i.isCancelled && i.docType.affectsReceivables && statusOfInvoice(i) == InvoiceStatus.paid)
+      .fold(0.0, (s, i) => s + i.netPayableInr);
+
+  double get totalOverdueAmount => invoices
+      .where((i) => !i.isCancelled && i.docType.affectsReceivables && statusOfInvoice(i) == InvoiceStatus.overdue)
+      .fold(0.0, (s, i) => s + balanceForInvoice(i));
 
   double get totalRevenueTaxable =>
       invoices
@@ -735,10 +931,42 @@ class AppStore extends ChangeNotifier {
     return map;
   }
 
-  bool get hasAnyChartData =>
-      invoices.isNotEmpty || expenses.isNotEmpty;
+  List<Map<String, dynamic>> get daybookEntries {
+    final list = <Map<String, dynamic>>[];
+    for (final inv in invoices) {
+      if (inv.isCancelled) continue;
+      list.add({
+        'date': inv.issueDate,
+        'title': '${inv.docType.label(false)} • ${inv.number}',
+        'subtitle': inv.partyName,
+        'amount': inv.grandTotalInr,
+        'isIn': !inv.docType.isPurchaseLike,
+      });
+    }
+    for (final p in payments) {
+      list.add({
+        'date': p.date,
+        'title': p.isIncoming ? 'Payment In' : 'Payment Out',
+        'subtitle': '${p.partyName} (${p.mode.label(false)})',
+        'amount': p.amount,
+        'isIn': p.isIncoming,
+      });
+    }
+    for (final e in expenses) {
+      list.add({
+        'date': e.date,
+        'title': 'Expense • ${e.category}',
+        'subtitle': e.title,
+        'amount': e.totalAmount,
+        'isIn': false,
+      });
+    }
+    list.sort((a, b) => (b['date'] as DateTime).compareTo(a['date'] as DateTime));
+    return list;
+  }
 
-  // Real data only — zero fake baseline numbers!
+  bool get hasAnyChartData => invoices.isNotEmpty || expenses.isNotEmpty;
+
   List<Map<String, dynamic>> get monthlyTrend {
     final now = DateTime.now();
     final result = <Map<String, dynamic>>[];
@@ -778,6 +1006,7 @@ class AppStore extends ChangeNotifier {
   String exportBackupJson() => const JsonEncoder.withIndent('  ').convert({
         'app': 'HisabFlow',
         'version': appVersion,
+        'workspaceId': activeWorkspaceId,
         'exportedAt': DateTime.now().toIso8601String(),
         'counters': {
           'invoice': _invoiceCounter,
@@ -785,6 +1014,7 @@ class AppStore extends ChangeNotifier {
           'proforma': _proformaCounter,
           'other': _otherCounter,
         },
+        'customExpenseCategories': customExpenseCategories,
         'profile': profile.toJson(),
         'parties': parties.map((e) => e.toJson()).toList(),
         'items': items.map((e) => e.toJson()).toList(),
@@ -873,6 +1103,9 @@ class AppStore extends ChangeNotifier {
       _proformaCounter = (c['proforma'] ?? 0).toInt();
       _otherCounter = (c['other'] ?? 0).toInt();
     }
+    customExpenseCategories = (m['customExpenseCategories'] as List? ?? [])
+        .map((e) => e.toString())
+        .toList();
     parties = (m['parties'] as List? ?? [])
         .map((e) => Party.fromJson(Map<String, dynamic>.from(e)))
         .toList();

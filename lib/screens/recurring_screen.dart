@@ -60,6 +60,12 @@ class RecurringScreen extends StatelessWidget {
                       value: c.active,
                       onChanged: (_) => store.toggleRetainerActive(c.id),
                     ),
+                    IconButton(
+                      tooltip: s.delete,
+                      icon: const Icon(Icons.delete_outline_rounded,
+                          size: 19, color: AppColors.danger),
+                      onPressed: () => store.deleteRetainer(c.id),
+                    ),
                   ],
                 ),
                 Text(

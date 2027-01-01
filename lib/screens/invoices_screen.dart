@@ -77,7 +77,20 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
                   ),
                   onChanged: (v) => setState(() => _query = v.trim()),
                 ),
-                const SizedBox(height: 9),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    _miniStat(s.statusPaid, Fmt.compact(store.totalCollectedAmount),
+                        AppColors.success, AppColors.successLight),
+                    const SizedBox(width: 6),
+                    _miniStat(s.t('Pending', 'बकाया'), Fmt.compact(store.totalReceivables),
+                        AppColors.primary, AppColors.primaryLight),
+                    const SizedBox(width: 6),
+                    _miniStat(s.statusOverdue, Fmt.compact(store.totalOverdueAmount),
+                        AppColors.danger, AppColors.dangerLight),
+                  ],
+                ),
+                const SizedBox(height: 8),
                 SizedBox(
                   height: 34,
                   child: ListView(
@@ -393,6 +406,40 @@ class _InvoicesScreenState extends State<InvoicesScreen> {
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+
+  Widget _miniStat(String label, String val, Color fg, Color bg) {
+    return Expanded(
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+        decoration: BoxDecoration(
+          color: bg,
+          borderRadius: BorderRadius.circular(9),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: fg),
+            ),
+            Text(
+              val,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w800,
+                color: fg,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+          ],
         ),
       ),
     );

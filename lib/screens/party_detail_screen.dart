@@ -71,9 +71,40 @@ class PartyDetailScreen extends StatelessWidget {
         title: Text(party.name, overflow: TextOverflow.ellipsis),
         actions: [
           IconButton(
+            tooltip: s.edit,
             onPressed: () =>
                 showPartyEditorSheet(context, store, existing: party),
             icon: const Icon(Icons.edit_outlined),
+          ),
+          IconButton(
+            tooltip: s.delete,
+            onPressed: () {
+              showDialog(
+                context: context,
+                builder: (ctx) => AlertDialog(
+                  title: Text(s.t('Delete Party?', 'पार्टी हटाएँ?')),
+                  content: Text(party.name),
+                  actions: [
+                    TextButton(
+                      onPressed: () => Navigator.pop(ctx),
+                      child: Text(s.cancel),
+                    ),
+                    FilledButton(
+                      style: FilledButton.styleFrom(
+                          backgroundColor: AppColors.danger),
+                      onPressed: () {
+                        store.deleteParty(party.id);
+                        Navigator.pop(ctx);
+                        Navigator.pop(context);
+                      },
+                      child: Text(s.delete),
+                    ),
+                  ],
+                ),
+              );
+            },
+            icon: const Icon(Icons.delete_outline_rounded,
+                color: AppColors.danger),
           ),
         ],
       ),

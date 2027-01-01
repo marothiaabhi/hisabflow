@@ -109,7 +109,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
                           visualDensity: VisualDensity.compact,
                         ),
                       ),
-                      ...expenseCategories.map(
+                      ...store.allExpenseCategories.map(
                         (cat) => Padding(
                           padding: const EdgeInsets.only(right: 6),
                           child: ChoiceChip(
@@ -193,7 +193,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
     final vendorCtrl = TextEditingController(text: existing?.vendorName ?? '');
     final amtCtrl = TextEditingController(
         text: (existing?.amount ?? 0).toStringAsFixed(0));
-    String category = existing?.category ?? expenseCategories.first;
+    String category = existing?.category ?? store.allExpenseCategories.first;
     bool hasGst = existing?.hasGst ?? true;
     double gstRate = existing?.gstRate ?? 18;
     PaymentMode mode = existing?.mode ?? PaymentMode.bankTransfer;
@@ -235,12 +235,12 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
                 ),
                 const SizedBox(height: 10),
                 DropdownButtonFormField<String>(
-                  initialValue: expenseCategories.contains(category)
+                  initialValue: store.allExpenseCategories.contains(category)
                       ? category
-                      : expenseCategories.last,
+                      : store.allExpenseCategories.last,
                   isExpanded: true,
                   decoration: InputDecoration(labelText: s.t('Category', 'कैटेगरी')),
-                  items: expenseCategories
+                  items: store.allExpenseCategories
                       .map((c) => DropdownMenuItem(value: c, child: Text(c)))
                       .toList(),
                   onChanged: (v) {
